@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="om">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Smart Water Ethiopia — Admin</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>@media print{.no-print{display:none!important}body{background:#fff!important}}</style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen font-sans">
+<header class="bg-sky-900 text-white shadow-md sticky top-0 z-30 no-print">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+    <div><h1 class="font-bold">💧 Smart Water Ethiopia</h1><p class="text-xs text-sky-200" data-i18n="sub"></p></div>
+    <div class="flex items-center gap-2">
+      <select id="lang" class="bg-sky-950 text-xs rounded-lg px-2 py-1.5 border border-sky-700">
+        <option value="om">Afaan Oromoo</option><option value="am">አማርኛ</option><option value="en">English</option>
+      </select>
+      <button id="logout" class="hidden bg-rose-600 text-xs font-semibold px-3 py-1.5 rounded-lg" data-i18n="logout"></button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto p-4 pb-16">
+  <section id="loginBox" class="max-w-sm mx-auto mt-8 bg-white rounded-xl border shadow-sm p-5 space-y-3">
+    <h2 class="font-bold text-lg text-sky-900" data-i18n="loginTitle"></h2>
+    <input id="aUser" autocomplete="username" placeholder="admin" class="w-full border rounded-lg px-3 py-2 text-sm" />
+    <input id="aPin" type="password" autocomplete="current-password" placeholder="PIN" class="w-full border rounded-lg px-3 py-2 text-sm" />
+    <p id="loginErr" class="hidden text-xs text-rose-600 font-semibold"></p>
+    <button id="loginBtn" class="w-full bg-sky-800 text-white font-bold py-2.5 rounded-lg" data-i18n="login"></button>
+  </section>
+
+  <section id="dash" class="hidden space-y-4">
+    <div class="bg-white rounded-xl border shadow-sm p-4 space-y-3 no-print">
+      <div class="flex justify-between items-center">
+        <h2 id="formTitle" class="font-bold text-sky-900"></h2>
+        <button id="toggleForm" class="bg-sky-700 text-white text-xs font-semibold px-3 py-2 rounded-lg" data-i18n="toggle"></button>
+      </div>
+      <form id="custForm" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm border-t pt-3"></form>
+    </div>
+
+    <div id="kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5"></div>
+
+    <div class="bg-white p-4 rounded-xl border shadow-sm flex flex-wrap items-center justify-between gap-3 no-print">
+      <div id="filters" class="flex flex-wrap gap-1.5"></div>
+      <div class="flex gap-2">
+        <button id="csvBtn" class="bg-emerald-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold">CSV</button>
+        <button id="printBtn" class="bg-slate-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold" data-i18n="print"></button>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border shadow-sm overflow-x-auto">
+      <table class="w-full text-left text-xs sm:text-sm">
+        <thead class="bg-slate-100 border-b"><tr id="thead"></tr></thead>
+        <tbody id="tbody" class="divide-y"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div id="photoModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-xl max-w-md w-full p-4 space-y-3">
+    <div class="flex justify-between"><h4 id="mTitle" class="font-bold text-sm"></h4><button id="mClose" class="text-lg font-bold">&times;</button></div>
+    <img id="mImg" alt="" class="w-full max-h-80 object-contain rounded-lg bg-slate-900" />
+    <p id="mMeta" class="text-xs text-slate-600 break-all"></p>
+  </div>
+</div>
+<div id="toast" class="hidden fixed bottom-5 right-5 left-5 sm:left-auto bg-slate-900 text-white text-sm px-4 py-3 rounded-lg shadow-lg z-50"></div>
+
+<script>
+"use strict";
+/* Shared with smart-water-ethiopia.html: SAME keys, host both files on the SAME origin. */
+const K = { db: "swe_db_v4", rd: "swe_rd_v4" };
+const RATE = 25, PENALTY = 50, GEO_RADIUS_M = 100;
+/* DEMO login only (client-side = NOT secure). PIN is stored as SHA-256 of "1234". Real login needs the server. */
+const ADMIN = { user: "admin", pinHash: "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4" };
+
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+const SEED = {
+  "WM-10001": { meterNumber: "WM-10001", customerCode: "C-001", fullName: "Abdi Tolera", gandaa: "Adaamaa", specificArea: "Kebele 03", phone: "0911000001", sizeInch: "1/2", customerType: "Private", meterStatus: "F", previousReading: 120, avgUsage: 12, lat: 8.54, lng: 39.27, billing: { totalDueBirr: 0, unpaidMonths: 0 } },
+  "WM-10002": { meterNumber: "WM-10002", customerCode: "C-002", fullName: "Meseret Kebede", gandaa: "Adaamaa", specificArea: "Kebele 05", phone: "0911000002", sizeInch: "3/4", customerType: "Commercial", meterStatus: "F", previousReading: 99990, avgUsage: 30, lat: 8.55, lng: 39.28, billing: { totalDueBirr: 100, unpaidMonths: 1 } }
+};
+let DB = load(K.db, null); if (!DB) { DB = SEED; save(K.db, DB); }
+let RD = load(K.rd, {});
+let authed = false, lang = "om", filter = "ALL", editing = null;
+
+const I = {
+om: { sub:"Fuula Bulchiinsa", logout:"Ba'i", loginTitle:"Seensa Admin", login:"Seeni", badLogin:"Maqaa ykn PIN sirrii miti!", toggle:"+ Form", print:"Print", add:"Maamila haaraa galchi", edit:"Maamila sirreessi", save:"Kuusi", cancel:"Dhiisi",
+ f_fullName:"Maqaa maamilaa", f_gandaa:"Gandaa", f_specificArea:"Specific area", f_phone:"Bilbila", f_customerCode:"Codee Maamilaa", f_meterNumber:"Lakkoofsa lakkooftuu", f_sizeInch:"Size (inch)", f_previousReading:"Reading (m³)", f_customerType:"Customer type", f_meterStatus:"Meter status", f_lat:"Latitude (GPS)", f_lng:"Longitude (GPS)", f_avgUsage:"Fayyadama giddugaleessa (m³)",
+ kTotal:"Hunda", kPending:"Pending", kApproved:"Approved", kRejected:"Rejected", kNone:"Hin ergamne", kReview:"Ilaalamuu qaba",
+ th1:"Maamila & Meetira", th2:"Iddoo", th3:"Dubbisa", th4:"Suuraa & Mirkaneessa", th5:"Kaffaltii", th6:"Haala", th7:"Gocha",
+ all:"Hunda", approve:"Approve", reject:"Reject", editBtn:"Edit", view:"Ilaali", prev:"Dura", now:"Haaraa", use:"Fayyadama", rollover:"Rollover", review:"⚠ Ilaali", noGps:"GPS hin jiru", gpsFar:"GPS: {d} m (daangaa ol)", gpsOk:"GPS: {d} m ✓", noLoc:"GPS meetiraa hin galmoofne", code:"Koodii", months:"Ji'a", penalty:"Adabbii", st_Pending:"Pending", st_Approved:"Approved", st_Rejected:"Rejected", st_NONE:"Hin ergamne",
+ mFill:"Dirqama hunda guuti!", mExists:"Meetirri '{m}' duraan jira!", mAdded:"'{n}' galmaa'eera!", mUpdated:"'{n}' sirreeffameera!", mApproved:"'{n}' ({r} m³) mirkanaa'eera!", mRejected:"'{n}' ({r} m³) didameera; maamilli irra deebi'ee erguu danda'a.", mFull:"Kuusaan guutameera!" },
+am: { sub:"የአስተዳዳሪ ገጽ", logout:"ውጣ", loginTitle:"የአስተዳዳሪ መግቢያ", login:"ግባ", badLogin:"ስም ወይም PIN ትክክል አይደለም!", toggle:"+ ቅጽ", print:"አትም", add:"አዲስ ደንበኛ መዝግብ", edit:"ደንበኛ አስተካክል", save:"አስቀምጥ", cancel:"ሰርዝ",
+ f_fullName:"የደንበኛ ስም", f_gandaa:"ገንዳ", f_specificArea:"ልዩ አካባቢ", f_phone:"ስልክ", f_customerCode:"የደንበኛ ኮድ", f_meterNumber:"የቆጣሪ ቁጥር", f_sizeInch:"መጠን (ኢንች)", f_previousReading:"ንባብ (m³)", f_customerType:"የደንበኛ አይነት", f_meterStatus:"የቆጣሪ ሁኔታ", f_lat:"Latitude (GPS)", f_lng:"Longitude (GPS)", f_avgUsage:"አማካይ ፍጆታ (m³)",
+ kTotal:"ሁሉም", kPending:"በመጠባበቅ", kApproved:"ጸድቋል", kRejected:"ውድቅ", kNone:"ያልተላከ", kReview:"ይመርመር",
+ th1:"ደንበኛ እና ቆጣሪ", th2:"አካባቢ", th3:"ንባብ", th4:"ፎቶ እና ማረጋገጫ", th5:"ክፍያ", th6:"ሁኔታ", th7:"እርምጃ",
+ all:"ሁሉም", approve:"አጽድቅ", reject:"ውድቅ", editBtn:"አስተካክል", view:"ይመልከቱ", prev:"የቀድሞ", now:"አዲስ", use:"ፍጆታ", rollover:"Rollover", review:"⚠ ይመርመር", noGps:"GPS የለም", gpsFar:"GPS: {d} ሜ (ከገደብ በላይ)", gpsOk:"GPS: {d} ሜ ✓", noLoc:"የቆጣሪ GPS አልተመዘገበም", code:"ኮድ", months:"ወር", penalty:"ቅጣት", st_Pending:"በመጠባበቅ", st_Approved:"ጸድቋል", st_Rejected:"ውድቅ", st_NONE:"ያልተላከ",
+ mFill:"ሁሉንም አስፈላጊ መረጃ ይሙሉ!", mExists:"ቆጣሪ '{m}' ቀድሞ ተመዝግቧል!", mAdded:"'{n}' ተመዝግቧል!", mUpdated:"'{n}' ተስተካክሏል!", mApproved:"'{n}' ({r} m³) ጸድቋል!", mRejected:"'{n}' ({r} m³) ውድቅ ሆኗል፤ ደንበኛው እንደገና መላክ ይችላል።", mFull:"ማከማቻ ሞልቷል!" },
+en: { sub:"Office Admin Portal", logout:"Logout", loginTitle:"Admin Login", login:"Login", badLogin:"Invalid username or PIN!", toggle:"+ Form", print:"Print", add:"Add New Customer", edit:"Edit Customer", save:"Save", cancel:"Cancel",
+ f_fullName:"Customer name", f_gandaa:"Gandaa", f_specificArea:"Specific area", f_phone:"Phone", f_customerCode:"Customer code", f_meterNumber:"Water meter no.", f_sizeInch:"Size (inch)", f_previousReading:"Reading (m³)", f_customerType:"Customer type", f_meterStatus:"Meter status", f_lat:"Latitude (GPS)", f_lng:"Longitude (GPS)", f_avgUsage:"Average usage (m³)",
+ kTotal:"Total", kPending:"Pending", kApproved:"Approved", kRejected:"Rejected", kNone:"Not submitted", kReview:"Needs review",
+ th1:"Customer & Meter", th2:"Area", th3:"Reading", th4:"Photo & Verification", th5:"Bill", th6:"Status", th7:"Actions",
+ all:"All", approve:"Approve", reject:"Reject", editBtn:"Edit", view:"View", prev:"Prev", now:"New", use:"Usage", rollover:"Rollover", review:"⚠ Review", noGps:"No GPS", gpsFar:"GPS: {d} m (over limit)", gpsOk:"GPS: {d} m ✓", noLoc:"Meter location not registered", code:"Code", months:"Months", penalty:"Penalty", st_Pending:"Pending", st_Approved:"Approved", st_Rejected:"Rejected", st_NONE:"Not submitted",
+ mFill:"Fill in all required fields!", mExists:"Meter '{m}' already exists!", mAdded:"'{n}' registered!", mUpdated:"'{n}' updated!", mApproved:"'{n}' ({r} m³) approved!", mRejected:"'{n}' ({r} m³) rejected; the customer may resubmit.", mFull:"Storage is full!" }
+};
+const t = (k, v = {}) => (I[lang][k] ?? I.om[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function toast(m) { const e = $("toast"); e.textContent = m; e.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.add("hidden"), 4500); }
+async function sha256(s) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+
+/* Same Ethiopian-calendar cycle logic as the customer page */
+function cycle() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US-u-ca-ethiopic", { day: "numeric", month: "numeric", year: "numeric" }).formatToParts(new Date()).filter(x => x.type !== "literal").map(x => [x.type, x.value]));
+  return parseInt(p.year, 10) + "-" + parseInt(p.month, 10);
+}
+const curReading = m => { const r = RD[m.meterNumber]; return r && r.cycleKey === cycle() ? r : null; };
+const statusOf = m => curReading(m)?.status || "NONE";
+function distM(a, b, c, d) { const R = 6371000, r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+function billFor(m, r) {
+  const unpaid = Math.max(0, Number(m.billing?.unpaidMonths) || 0), penalty = unpaid * PENALTY;
+  const total = r?.monthBirr ?? (Math.max(0, Number(m.billing?.totalDueBirr) || 0) + (r?.usageM3 || 0) * RATE + penalty);
+  return { total, unpaid, penalty };
+}
+
+/* ---------- Form (add + edit share one form) ---------- */
+const FIELDS = [["fullName","text",1],["gandaa","text",1],["specificArea","text",1],["phone","text",1],["customerCode","text",1],["meterNumber","text",1],
+  ["sizeInch","sel:1/2,3/4,1,1.5",1],["previousReading","number",1],["customerType","sel:Private,Commercial,Gov.t,Industry,Religious,IMX,Other",1],["meterStatus","sel:F,NF",1],["lat","number",0],["lng","number",0],["avgUsage","number",0]];
+function buildForm() {
+  const cls = "w-full border rounded-lg px-3 py-2 bg-white";
+  $("custForm").innerHTML = FIELDS.map(([n, ty, req]) => {
+    const lbl = `<label class="block font-semibold text-slate-700 mb-1">${esc(t("f_" + n))}${req ? " *" : ""}</label>`;
+    const inp = ty.startsWith("sel:") ? `<select id="f_${n}" class="${cls}">${ty.slice(4).split(",").map(o => `<option>${esc(o)}</option>`).join("")}</select>`
+      : `<input id="f_${n}" type="${ty}" ${ty === "number" ? 'step="any"' : ""} class="${cls}" />`;
+    return `<div>${lbl}${inp}</div>`;
+  }).join("") + `<div class="flex items-end gap-2 sm:col-span-2 lg:col-span-3"><button type="submit" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-lg">${esc(t("save"))}</button><button type="button" id="cancelEdit" class="px-4 py-2.5 rounded-lg bg-slate-200 font-semibold">${esc(t("cancel"))}</button></div>`;
+  $("f_previousReading").value = "0";
+  $("formTitle").textContent = editing ? t("edit") : t("add");
+  if (editing) fillForm(DB[editing]);
+}
+function fillForm(m) { FIELDS.forEach(([n]) => { const v = m[n]; $("f_" + n).value = v ?? ""; }); $("f_meterNumber").readOnly = true; }
+function startEdit(code) { editing = code; $("custForm").classList.remove("hidden"); buildForm(); $("custForm").scrollIntoView({ behavior: "smooth" }); }
+function endEdit() { editing = null; buildForm(); }
+function submitForm(e) {
+  e.preventDefault();
+  const v = {}; FIELDS.forEach(([n]) => v[n] = $("f_" + n).value.trim());
+  v.meterNumber = v.meterNumber.toUpperCase();
+  if (FIELDS.some(([n, , req]) => req && v[n] === "")) return toast(t("mFill"));
+  const num = k => v[k] === "" ? null : Number(v[k]);
+  const rec = { ...(editing ? DB[editing] : { billing: { totalDueBirr: 0, unpaidMonths: 0 } }),
+    fullName: v.fullName, gandaa: v.gandaa, specificArea: v.specificArea, phone: v.phone, customerCode: v.customerCode, meterNumber: v.meterNumber,
+    sizeInch: v.sizeInch, customerType: v.customerType, meterStatus: v.meterStatus, previousReading: Math.max(0, Math.trunc(Number(v.previousReading) || 0)),
+    lat: num("lat"), lng: num("lng"), avgUsage: num("avgUsage") };
+  if (!editing && DB[rec.meterNumber]) return toast(t("mExists", { m: rec.meterNumber }));
+  DB[rec.meterNumber] = rec;
+  if (!save(K.db, DB)) return toast(t("mFull"));
+  toast(t(editing ? "mUpdated" : "mAdded", { n: rec.fullName }));
+  editing = null; buildForm(); render();
+}
+
+/* ---------- Review actions ---------- */
+function decide(code, status) {
+  const r = curReading(DB[code] || {}), m = DB[code];
+  if (!r || !m || r.status !== "Pending") return;
+  r.status = status; r[status === "Approved" ? "approvedAt" : "rejectedAt"] = new Date().toISOString();
+  if (status === "Approved") m.previousReading = Number(r.currentReading);
+  RD[code] = r;
+  if (!save(K.rd, RD) || !save(K.db, DB)) return toast(t("mFull"));
+  toast(t(status === "Approved" ? "mApproved" : "mRejected", { n: m.fullName, r: r.currentReading }));
+  render();
+}
+
+/* ---------- Render ---------- */
+function render() {
+  if (!authed) return;
+  const list = Object.values(DB);
+  const cnt = { Pending: 0, Approved: 0, Rejected: 0, NONE: 0, review: 0 };
+  list.forEach(m => { const s = statusOf(m); cnt[s]++; if (curReading(m)?.needsReview && s === "Pending") cnt.review++; });
+  $("kpis").innerHTML = [["kTotal", list.length, "slate"], ["kPending", cnt.Pending, "amber"], ["kApproved", cnt.Approved, "emerald"], ["kRejected", cnt.Rejected, "rose"], ["kNone", cnt.NONE, "slate"], ["kReview", cnt.review, "rose"]]
+    .map(([k, n, c]) => `<div class="bg-white p-3 rounded-xl border shadow-sm"><span class="text-xs text-${c}-700 block">${esc(t(k))}</span><b class="text-xl text-${c}-700">${n}</b></div>`).join("");
+  $("filters").innerHTML = [["ALL", "all"], ["Pending", "st_Pending"], ["Approved", "st_Approved"], ["Rejected", "st_Rejected"], ["NONE", "st_NONE"]]
+    .map(([f, k]) => `<button data-f="${f}" class="${filter === f ? "bg-sky-800 text-white" : "bg-slate-100 text-slate-700"} text-xs px-3 py-1.5 rounded-lg font-semibold">${esc(t(k))}</button>`).join("");
+  $("thead").innerHTML = [1, 2, 3, 4, 5, 6, 7].map(i => `<th class="p-3 ${i === 7 ? "no-print" : ""}">${esc(t("th" + i))}</th>`).join("");
+
+  const bc = { Pending: "bg-amber-100 text-amber-800", Approved: "bg-emerald-100 text-emerald-800", Rejected: "bg-rose-100 text-rose-800", NONE: "bg-slate-200 text-slate-700" };
+  $("tbody").innerHTML = list.filter(m => filter === "ALL" || statusOf(m) === filter).map(m => {
+    const r = curReading(m), s = statusOf(m), b = billFor(m, r), c = esc(m.meterNumber);
+    let gps = "";
+    if (r) {
+      if (!r.gps) gps = `<span class="text-rose-700">${esc(t("noGps"))}</span>`;
+      else if (m.lat == null || m.lng == null) gps = `<span class="text-amber-700">${esc(t("noLoc"))}</span>`;
+      else { const d = Math.round(distM(r.gps.lat, r.gps.lng, m.lat, m.lng)); gps = d > GEO_RADIUS_M ? `<span class="text-rose-700 font-semibold">${esc(t("gpsFar", { d }))}</span>` : `<span class="text-emerald-700">${esc(t("gpsOk", { d }))}</span>`; }
+    }
+    const flags = r ? [r.needsReview ? `<span class="text-rose-700 font-bold">${esc(t("review"))}</span>` : "", r.rollover ? `<span class="text-amber-700">${esc(t("rollover"))}</span>` : ""].filter(Boolean).join(" • ") : "";
+    return `<tr class="hover:bg-slate-50 align-top">
+      <td class="p-3"><div class="font-bold">${esc(m.fullName)}</div><div class="text-xs text-slate-500">${esc(t("code"))}: ${esc(m.customerCode)} • ${esc(m.phone)}</div><div class="text-xs text-sky-800 font-mono font-bold">${c} (${esc(m.sizeInch)}") [${esc(m.meterStatus)}]</div></td>
+      <td class="p-3"><div class="font-semibold">${esc(m.gandaa)}</div><div class="text-xs text-slate-500">${esc(m.specificArea)}</div><div class="text-xs text-indigo-700">${esc(m.customerType)}</div></td>
+      <td class="p-3">${r ? `${esc(t("prev"))}: <b>${esc(r.previousReading)}</b> → ${esc(t("now"))}: <b>${esc(r.currentReading)}</b><div class="text-xs text-emerald-700 font-semibold">${esc(t("use"))}: ${esc(r.usageM3)} m³</div>${flags ? `<div class="text-xs">${flags}</div>` : ""}` : `<b>${esc(m.previousReading)} m³</b>`}</td>
+      <td class="p-3 text-[11px] font-mono space-y-0.5">${r ? `${r.photoUrl ? `<button data-view="${c}" class="inline-flex items-center gap-1.5 text-sky-700 font-semibold font-sans"><img src="${esc(r.photoUrl)}" class="w-10 h-8 object-cover rounded border" alt=""/>${esc(t("view"))}</button>` : ""}<div>${esc(t("code"))}: ${esc(r.challenge)}</div>${r.ocrReading != null ? `<div class="${r.ocrMismatch ? "text-rose-700 font-bold" : "text-emerald-700"}">OCR: ${esc(r.ocrReading)} ${r.ocrMismatch ? "≠" : "✓"}</div>` : ""}<div>${esc((r.capturedAtServerClock || "").replace("T", " ").slice(0, 19))}</div><div>${gps}</div>` : "-"}</td>
+      <td class="p-3"><b>${b.total.toLocaleString()} Birr</b><div class="text-xs text-slate-500">${b.unpaid} ${esc(t("months"))} • ${esc(t("penalty"))}: <b class="text-rose-700">${b.penalty}</b></div></td>
+      <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${bc[s]}">${esc(t("st_" + s))}</span></td>
+      <td class="p-3 no-print"><div class="flex flex-wrap gap-1">${s === "Pending" ? `<button data-ok="${c}" class="bg-emerald-600 text-white px-2 py-1 rounded text-xs font-semibold">${esc(t("approve"))}</button><button data-no="${c}" class="bg-rose-600 text-white px-2 py-1 rounded text-xs font-semibold">${esc(t("reject"))}</button>` : ""}<button data-edit="${c}" class="bg-sky-600 text-white px-2 py-1 rounded text-xs font-semibold">${esc(t("editBtn"))}</button></div></td></tr>`;
+  }).join("");
+}
+
+function exportCSV() {
+  const cell = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+  const rows = [["Name", "Gandaa", "Area", "Phone", "CustomerCode", "Meter", "Size", "Reading", "Type", "MeterStatus", "CurrentReading", "Usage_m3", "Bill_Birr", "UnpaidMonths", "Penalty_Birr", "ServerCapturedAt", "Challenge", "GPS_lat", "GPS_lng", "NeedsReview", "Rollover", "PhotoSHA256", "Status"]];
+  Object.values(DB).forEach(m => { const r = curReading(m), b = billFor(m, r);
+    rows.push([m.fullName, m.gandaa, m.specificArea, m.phone, m.customerCode, m.meterNumber, m.sizeInch, m.previousReading, m.customerType, m.meterStatus, r?.currentReading, r?.usageM3, b.total, b.unpaid, b.penalty, r?.capturedAtServerClock, r?.challenge, r?.gps?.lat, r?.gps?.lng, r?.needsReview ? "YES" : "", r?.rollover ? "YES" : "", r?.photoSha256, t("st_" + statusOf(m))]); });
+  const blob = new Blob(["\ufeff" + rows.map(r => r.map(cell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `SmartWater_${new Date().toISOString().slice(0, 10)}.csv` });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function applyI18n() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = t(e.dataset.i18n));
+  if (authed) { const keep = {}; FIELDS.forEach(([n]) => keep[n] = $("f_" + n)?.value); buildForm(); if (!editing) FIELDS.forEach(([n]) => { if (keep[n] != null && n !== "previousReading") $("f_" + n).value = keep[n]; }); render(); }
+}
+function setAuth(on) {
+  authed = on;
+  $("loginBox").classList.toggle("hidden", on); $("dash").classList.toggle("hidden", !on); $("logout").classList.toggle("hidden", !on);
+  if (on) { DB = load(K.db, DB); RD = load(K.rd, RD); buildForm(); render(); }
+}
+async function doLogin() {
+  const ok = $("aUser").value.trim().toLowerCase() === ADMIN.user && (await sha256($("aPin").value.trim())) === ADMIN.pinHash;
+  $("loginErr").classList.toggle("hidden", ok); $("loginErr").textContent = t("badLogin");
+  if (ok) { $("aPin").value = ""; setAuth(true); }
+}
+
+/* ---------- Events ---------- */
+$("loginBtn").addEventListener("click", doLogin);
+$("aPin").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+$("logout").addEventListener("click", () => { editing = null; $("photoModal").classList.add("hidden"); setAuth(false); });
+$("lang").addEventListener("change", e => { lang = e.target.value; applyI18n(); });
+$("toggleForm").addEventListener("click", () => $("custForm").classList.toggle("hidden"));
+$("custForm").addEventListener("submit", submitForm);
+$("custForm").addEventListener("click", e => { if (e.target.id === "cancelEdit") endEdit(); });
+$("filters").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; render(); } });
+$("csvBtn").addEventListener("click", exportCSV);
+$("printBtn").addEventListener("click", () => window.print());
+$("tbody").addEventListener("click", e => {
+  const g = a => e.target.closest(`[${a}]`)?.getAttribute(a);
+  const ok = g("data-ok"), no = g("data-no"), ed = g("data-edit"), vw = g("data-view");
+  if (ok) decide(ok, "Approved"); else if (no) decide(no, "Rejected"); else if (ed) startEdit(ed);
+  else if (vw) { const r = curReading(DB[vw]); if (!r?.photoUrl) return;
+    $("mTitle").textContent = `${DB[vw].fullName} (${vw}) — ${r.currentReading} m³`; $("mImg").src = r.photoUrl;
+    $("mMeta").textContent = `${r.capturedAtServerClock || ""} • SHA-256: ${r.photoSha256 || "-"}`; $("photoModal").classList.remove("hidden"); }
+});
+$("mClose").addEventListener("click", () => $("photoModal").classList.add("hidden"));
+$("photoModal").addEventListener("click", e => { if (e.target.id === "photoModal") $("photoModal").classList.add("hidden"); });
+window.addEventListener("storage", e => { // live link with customer page
+  if (e.key === K.rd) { RD = load(K.rd, RD); render(); }
+  if (e.key === K.db) { DB = load(K.db, DB); render(); }
+});
+applyI18n();
+</script>
+</body>
+</html>

@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="om">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Smart Water Ethiopia</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen font-sans">
+<header class="bg-sky-800 text-white shadow-md sticky top-0 z-30">
+  <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+    <div><h1 class="font-bold">💧 Smart Water Ethiopia</h1><p class="text-xs text-sky-200" data-i18n="sub"></p></div>
+    <div class="flex items-center gap-2">
+      <span id="net" class="text-xs px-2.5 py-1.5 rounded-full bg-emerald-600"></span>
+      <select id="lang" class="bg-sky-900 text-xs rounded-lg px-2 py-1.5 border border-sky-600">
+        <option value="om">Afaan Oromoo</option><option value="am">አማርኛ</option><option value="en">English</option>
+      </select>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-4xl mx-auto p-4 pb-16 space-y-4">
+  <div id="queueBanner" class="hidden bg-amber-100 border-l-4 border-amber-500 text-amber-900 p-3 rounded-r-lg text-xs flex justify-between gap-2">
+    <span id="queueText"></span>
+    <button id="syncBtn" class="bg-amber-600 text-white px-3 py-1 rounded font-semibold" data-i18n="sync"></button>
+  </div>
+
+  <section class="bg-white rounded-xl shadow-sm border p-4 space-y-4">
+    <h2 class="text-lg font-bold text-sky-900" data-i18n="heading"></h2>
+
+    <div class="relative">
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+        <label class="text-xs font-semibold"><span data-i18n="name"></span><input id="sName" class="mt-1 w-full border rounded-lg px-2 py-2 text-sm" /></label>
+        <label class="text-xs font-semibold"><span data-i18n="code"></span><input id="sCode" class="mt-1 w-full border rounded-lg px-2 py-2 text-sm font-mono" /></label>
+        <label class="text-xs font-semibold"><span data-i18n="meter"></span><input id="sMeter" class="mt-1 w-full border rounded-lg px-2 py-2 text-sm font-mono uppercase" /></label>
+        <button id="searchBtn" class="bg-sky-700 text-white rounded-lg px-4 py-2 text-sm font-semibold" data-i18n="search"></button>
+      </div>
+      <div id="results" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border rounded-lg shadow-lg divide-y max-h-60 overflow-y-auto z-20"></div>
+    </div>
+
+    <div id="details" class="hidden space-y-4 border-t pt-4">
+      <div class="grid sm:grid-cols-2 gap-3 text-sm">
+        <div class="bg-slate-50 p-3 rounded-lg border"><p id="dAddr" class="font-semibold"></p><p id="dName" class="text-xs text-slate-600 mt-1"></p></div>
+        <div class="bg-slate-50 p-3 rounded-lg border"><p class="text-xs text-slate-500" data-i18n="meterInfo"></p><p id="dMeter" class="font-bold"></p></div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs">
+        <div><span data-i18n="bill"></span><b id="dBill" class="block text-base"></b></div>
+        <div><span data-i18n="unpaid"></span><b id="dUnpaid" class="block text-base"></b></div>
+        <div><span data-i18n="penalty"></span><b id="dPenalty" class="block text-base text-rose-700"></b></div>
+      </div>
+
+      <div id="lockAlert" class="hidden p-3 rounded-lg text-xs border bg-amber-50 border-amber-300 font-semibold"></div>
+
+      <div id="entry" class="space-y-3">
+        <div class="grid grid-cols-3 gap-2 items-end">
+          <div class="bg-sky-50 p-3 rounded-lg border"><span class="text-xs block" data-i18n="prev"></span><b id="dPrev" class="text-xl">0</b></div>
+          <label class="bg-white p-3 rounded-lg border text-xs font-bold"><span data-i18n="curr"></span>
+            <input id="curr" type="number" min="0" step="1" class="mt-1 w-full border rounded-lg px-2 py-1.5 text-base" /></label>
+          <div class="bg-emerald-50 p-3 rounded-lg border"><span class="text-xs block" data-i18n="usage"></span><b id="dUsage" class="text-xl text-emerald-700">0</b> m³</div>
+        </div>
+        <p id="warn" class="hidden text-xs text-rose-600 font-semibold"></p>
+
+        <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-3 text-xs">
+          <p><b data-i18n="challenge"></b> <span id="chCode" class="font-mono text-2xl font-extrabold text-indigo-900 tracking-widest">----</span></p>
+          <p class="text-slate-600 mt-1" data-i18n="challengeHint"></p>
+        </div>
+
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <button id="camBtn" class="bg-sky-600 text-white text-sm font-semibold px-4 py-2.5 rounded-lg">📷 <span data-i18n="openCam"></span></button>
+          <label class="bg-slate-200 text-slate-800 text-sm font-semibold px-4 py-2.5 rounded-lg cursor-pointer">📱 <span data-i18n="camFile"></span><input id="fileCam" type="file" accept="image/*" capture="environment" class="hidden" /></label>
+          <span id="badge" class="text-xs px-2.5 py-1 rounded font-semibold bg-slate-100"></span>
+        </div>
+        <div id="camBox" class="hidden bg-slate-950 rounded-xl p-3 space-y-2">
+          <div class="relative">
+            <video id="video" autoplay playsinline muted class="w-full rounded-lg bg-black"></video>
+            <div class="absolute left-[10%] right-[10%] top-[40%] h-[14%] border-2 border-emerald-400 rounded pointer-events-none"></div>
+          </div>
+          <p id="ocrStatus" class="text-xs text-emerald-300 min-h-[1rem]"></p>
+          <div class="bg-white/95 rounded-lg p-2 flex items-center gap-2">
+            <label for="camReading" class="text-xs font-bold text-slate-700 shrink-0" data-i18n="camReadingLbl"></label>
+            <input id="camReading" type="number" inputmode="numeric" min="0" step="1" class="w-full border rounded-lg px-2 py-1.5 text-lg font-extrabold text-sky-950" />
+          </div>
+          <div class="flex justify-between">
+            <button id="camClose" class="text-xs text-slate-300 px-3 py-1.5 rounded bg-slate-800" data-i18n="close"></button>
+            <button id="shotBtn" class="bg-emerald-500 font-bold text-xs px-4 py-2 rounded-lg">📸 <span data-i18n="shot"></span></button>
+          </div>
+        </div>
+        <div id="prevBox" class="hidden bg-slate-50 border rounded-xl p-3 flex gap-3 items-start">
+          <img id="prevImg" alt="" class="w-40 h-30 object-cover rounded-lg border" />
+          <div class="text-xs space-y-1"><p id="prevTime" class="font-mono"></p><p id="prevGps" class="font-mono"></p></div>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t space-y-2">
+        <p id="note" class="text-xs text-slate-600 font-medium"></p>
+        <div class="flex justify-between gap-3">
+          <button id="resetBtn" class="text-sm font-semibold text-slate-600 px-3 py-2 rounded-lg hover:bg-slate-100" data-i18n="reset"></button>
+          <button id="submitBtn" disabled class="bg-slate-400 text-white font-bold px-5 py-3 rounded-lg text-sm">📤 <span data-i18n="submit"></span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast" class="hidden fixed bottom-5 right-5 left-5 sm:left-auto bg-slate-900 text-white text-sm px-4 py-3 rounded-lg shadow-lg z-50"></div>
+
+<script>
+"use strict";
+/* ============ CONFIG ============
+   API.base = "" -> DEMO mode (local only, NOT secure).
+   API.base = "https://your-server" -> server must provide:
+   GET  /api/customers            -> [{meterNumber,...}]
+   GET  /api/time?meter=ID        -> {now:ISO, challenge:"4821"}
+   POST /api/readings             -> payload below; server re-checks time, challenge, GPS, hash, OCR */
+const API = { base: "" };
+const RATE = 25, PENALTY = 50, MAX_DAY = 26, GEO_RADIUS_M = 100, SPIKE_RATIO = 3, METER_DIGITS = 5;
+const K = { db: "swe_db_v4", rd: "swe_rd_v4", q: "swe_q_v4", h: "swe_h_v4" };
+
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
+
+const DEMO_DB = {
+  "WM-10001": { meterNumber: "WM-10001", customerCode: "C-001", fullName: "Abdi Tolera", gandaa: "Adaamaa", specificArea: "Kebele 03", phone: "0911000001", sizeInch: "1/2", customerType: "Residential", meterStatus: "F", previousReading: 120, avgUsage: 12, lat: 8.54, lng: 39.27, billing: { totalDueBirr: 0, unpaidMonths: 0 } },
+  "WM-10002": { meterNumber: "WM-10002", customerCode: "C-002", fullName: "Meseret Kebede", gandaa: "Adaamaa", specificArea: "Kebele 05", phone: "0911000002", sizeInch: "3/4", customerType: "Commercial", meterStatus: "F", previousReading: 99990, avgUsage: 30, lat: 8.55, lng: 39.28, billing: { totalDueBirr: 100, unpaidMonths: 1 } }
+};
+let DB = load(K.db, null);
+if (!DB) { DB = DEMO_DB; save(K.db, DB); } // shared with admin page
+let readings = load(K.rd, {}), queue = load(K.q, []), usedHashes = load(K.h, []);
+let lang = "om", active = null, locked = false, stream = null;
+let photoSource = "camera", photoReading = null, ocrShot = null, ocrManual = false, ocrTimer = null, ocrBusy = false, ocrHist = [], tessP = null;
+let photo = null, shotAt = null, geo = null, challenge = null, timeOffset = 0;
+
+/* ============ I18N ============ */
+const I = {
+om: { sub:"Fuula Maamilaa", sync:"Sync", heading:"Dubbisa Meetiraa Galmeessi", name:"Maqaa maamilaa", code:"Codee Maamilaa", meter:"Lakkoofsa lakkooftuu", search:"Barbaadi", meterInfo:"Odeeffannoo meetiraa", bill:"Kaffaltii ji'aa", unpaid:"Ji'a hin kaffalamne", penalty:"Adabbii", prev:"Dubbisa duraanii", curr:"Dubbisa haaraa *", usage:"Fayyadama", challenge:"Koodii har'aa:", challengeHint:"Koodii kana waraqaa irratti barreessi, meetira bira kaa'ii suuraa keessatti mul'isi.", openCam:"Kaameeraa bani", close:"Cufi", shot:"Suuraa kaasi", reset:"Haqi", submit:"Gara waajjiraatti ergi",
+ online:"Online", offline:"Offline", queue:"Dubbisni {n} ergamuuf eegaa jira.", noMatch:"Bu'aan hin argamne.", pick:"Filadhu", needSearch:"Maqaa, koodii ykn lakkoofsa meetiraa galchi.", many:"Maamiltoota {n} argaman — tokko filadhu.", noNet:"Interneetiin hin jiru.", synced:"Dubbisni ergameera!", locked:"Dubbisni ji'a kanaa ({r} m³) galmaa'eera; ji'a itti aanutti cufameera.", camNo:"Kaameeraan hin deeggaramu.", camDenied:"Kaameeraa banuu hin dandeenye.", gpsNeed:"GPS hayyami; iddoo hin argamne.", gpsFar:"Iddoon meetira irraa {d} m fagaateera (daangaa {m} m).", gpsOk:"GPS ok", badInt:"Dubbisni lakkoofsa guutuu ta'uu qaba (>= {p}).", needPhoto:"Suuraa kaasi", needGps:"GPS barbaachisa", pastDay:"Guyyaa {d} > {m}: ergi cufameera, waajjira qunnami", dup:"Suuraan kun duraan fayyadameera!", savedOff:"Offline: kuufameera ({r} m³).", sent:"Ergameera ({r} m³)!", ready:"Qophaa'eera: {u} m³", already:"Ji'a kanaaf duraan ergameera.", review:"Fayyadamni dachaan olka'eera — waajjirri ilaala.", rollover:"Meetirri 0 irraa deebi'eera (rollover) jedhamee herregameera.", storeFull:"Kuusaan guutameera; suuraan xiqqeeffame ykn hin kuufamne.", camInsecure:"Kaameeraan HTTPS ykn localhost barbaada (file:// ykn http irratti hin hojjetu).", camBlocked:"Kaameeraan dhorkameera. Browser (qubee 🔒 bira) irraa hayyama kennii fuula haaromsi.", camNotFound:"Kaameeraan hin argamne.", camBusy:"App biroon kaameeraa fayyadamaa jira; cufii irra deebi'ii yaali.", camWait:"Kaameeraan hin qophoofne; sekondii muraasa eegi.", capturing:"Suuraa qopheessaa jira...", camFile:"Kaameeraa bilbilaa", readingChanged:"Dubbisni suuraa booda jijjiirameera; suuraa irra deebi'ii kaasi.", camReadingLbl:"Dubbisa haaraa (m³) *", ocrLoading:"OCR qopheessaa jira...", ocrAim:"Lakkoofsa gabateen guutuu daandii magariisa keessa galchi.", ocrOff:"OCR hin argamne (interneetii barbaada); dubbisa harkaan galchi.", ocrFound:"OCR: {v} — sirrii yoo ta'e suuraa kaasi.", ocrDiff:"OCR suuraa irraa {o} dubbise, ati garuu {r} galchite. Sirreessi, ykn ilaalamuuf ergama.", ch:"Koodii", date:"Guyyaa", time:"Sa'aatii", st:"Haala" },
+am: { sub:"የደንበኛ ገጽ", sync:"አመሳስል", heading:"የውሃ ቆጣሪ ንባብ ይመዝግቡ", name:"የደንበኛ ስም", code:"የደንበኛ ኮድ", meter:"የቆጣሪ ቁጥር", search:"ፈልግ", meterInfo:"የቆጣሪ መረጃ", bill:"የወሩ ክፍያ", unpaid:"ያልተከፈለ ወር", penalty:"ቅጣት", prev:"የቀድሞ ንባብ", curr:"አዲስ ንባብ *", usage:"ፍጆታ", challenge:"የዛሬ ኮድ:", challengeHint:"ኮዱን በወረቀት ጽፈው ከቆጣሪው አጠገብ አስቀምጠው በፎቶው ውስጥ ያሳዩ።", openCam:"ካሜራ ክፈት", close:"ዝጋ", shot:"ፎቶ አንሳ", reset:"አጽዳ", submit:"ወደ ቢሮ ላክ",
+ online:"Online", offline:"Offline", queue:"{n} ንባብ ለመላክ በመጠባበቅ ላይ ነው።", noMatch:"ውጤት አልተገኘም።", pick:"ይምረጡ", needSearch:"ስም፣ ኮድ ወይም የቆጣሪ ቁጥር ያስገቡ።", many:"{n} ደንበኞች ተገኝተዋል — አንዱን ይምረጡ።", noNet:"ኢንተርኔት የለም።", synced:"ንባቦች ተልከዋል!", locked:"የዚህ ወር ንባብ ({r} m³) ተመዝግቧል፤ እስከሚቀጥለው ወር ተቆልፏል።", camNo:"ካሜራ አይደገፍም።", camDenied:"ካሜራ መክፈት አልተቻለም።", gpsNeed:"GPS ይፍቀዱ፤ ቦታ አልተገኘም።", gpsFar:"ከቆጣሪው {d} ሜ ርቀዋል (ገደብ {m} ሜ)።", gpsOk:"GPS ok", badInt:"ንባብ ሙሉ ቁጥር መሆን አለበት (>= {p})።", needPhoto:"ፎቶ ያንሱ", needGps:"GPS ያስፈልጋል", pastDay:"ቀን {d} > {m}: መላክ ተዘግቷል፣ ቢሮን ያነጋግሩ", dup:"ይህ ፎቶ ቀድሞ ጥቅም ላይ ውሏል!", savedOff:"Offline: ተቀምጧል ({r} m³)።", sent:"ተልኳል ({r} m³)!", ready:"ዝግጁ: {u} m³", already:"የዚህ ወር ንባብ ተልኳል።", review:"ፍጆታው በጣም ከፍተኛ ነው — ቢሮ ይመረምራል።", rollover:"ቆጣሪው ወደ 0 ተመልሷል (rollover) ተብሎ ተሰልቷል።", storeFull:"ማከማቻ ሞልቷል፤ ፎቶ ተቀንሷል ወይም አልተቀመጠም።", camInsecure:"ካሜራ HTTPS ወይም localhost ይፈልጋል (file:// ወይም http ላይ አይሰራም)።", camBlocked:"ካሜራ ታግዷል። በአሳሹ (🔒 ምልክት) ፈቃድ ይስጡና ገጹን ያድሱ።", camNotFound:"ካሜራ አልተገኘም።", camBusy:"ሌላ መተግበሪያ ካሜራውን እየተጠቀመ ነው፤ ዘግተው እንደገና ይሞክሩ።", camWait:"ካሜራ ገና አልተዘጋጀም፤ ጥቂት ይጠብቁ።", capturing:"ፎቶ በማዘጋጀት ላይ...", camFile:"የስልክ ካሜራ", readingChanged:"ንባብ ከፎቶ በኋላ ተቀይሯል፤ ፎቶውን እንደገና ያንሱ።", camReadingLbl:"አዲስ ንባብ (m³) *", ocrLoading:"OCR በማዘጋጀት ላይ...", ocrAim:"ቁጥሮቹን በአረንጓዴው ፍሬም ውስጥ ያስገቡ።", ocrOff:"OCR አልተገኘም (ኢንተርኔት ያስፈልጋል)፤ ንባቡን በእጅ ያስገቡ።", ocrFound:"OCR: {v} — ትክክል ከሆነ ፎቶ ያንሱ።", ocrDiff:"OCR ከፎቶው {o} አንብቧል፣ እርስዎ ግን {r} አስገብተዋል። ያስተካክሉ ወይም ለምርመራ ይላካል።", ch:"ኮድ", date:"ቀን", time:"ሰዓት", st:"ሁኔታ" },
+en: { sub:"Customer Portal", sync:"Sync", heading:"Submit Water Meter Reading", name:"Customer name", code:"Customer code", meter:"Water meter no.", search:"Search", meterInfo:"Meter info", bill:"Month bill", unpaid:"Unpaid months", penalty:"Penalty", prev:"Previous reading", curr:"New reading *", usage:"Usage", challenge:"Today's code:", challengeHint:"Write this code on paper and place it next to the meter so it shows in the photo.", openCam:"Open camera", close:"Close", shot:"Capture", reset:"Reset", submit:"Submit to office",
+ online:"Online", offline:"Offline", queue:"{n} reading(s) waiting to sync.", noMatch:"No matching results.", pick:"Select", needSearch:"Enter name, code or meter no.", many:"{n} customers found — pick one.", noNet:"No internet connection.", synced:"Readings synced!", locked:"This month's reading ({r} m³) is recorded; locked until next month.", camNo:"Camera not supported.", camDenied:"Unable to open camera.", gpsNeed:"Allow GPS; location unavailable.", gpsFar:"You are {d} m from the meter (limit {m} m).", gpsOk:"GPS ok", badInt:"Reading must be a whole number (>= {p}).", needPhoto:"Capture photo", needGps:"GPS required", pastDay:"Day {d} > {m}: submission closed, contact the office", dup:"This photo was already used!", savedOff:"Offline: saved ({r} m³).", sent:"Submitted ({r} m³)!", ready:"Ready: {u} m³", already:"Already submitted this month.", review:"Usage is unusually high — office will review.", rollover:"Meter rollover (back to 0) was assumed.", storeFull:"Storage full; photo downsized or not stored.", camInsecure:"Camera needs HTTPS or localhost (it does not work on file:// or http).", camBlocked:"Camera is blocked. Allow it in the browser (🔒 icon) and reload.", camNotFound:"No camera found.", camBusy:"Another app is using the camera; close it and retry.", camWait:"Camera not ready yet; wait a moment.", capturing:"Preparing photo...", camFile:"Phone camera", readingChanged:"Reading changed after the photo; retake the photo.", camReadingLbl:"New reading (m³) *", ocrLoading:"Preparing OCR...", ocrAim:"Place the full digit window inside the green frame.", ocrOff:"OCR unavailable (needs internet); enter the reading by hand.", ocrFound:"OCR: {v} — capture if correct.", ocrDiff:"OCR read {o} from the photo but you entered {r}. Fix it, or it will be sent for review.", ch:"Code", date:"Date", time:"Time", st:"Status" }
+};
+const t = (k, v = {}) => (I[lang][k] ?? I.om[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function toast(m) { const e = $("toast"); e.textContent = m; e.classList.remove("hidden"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.add("hidden"), 4500); }
+
+/* ============ TIME (server-based) & ETHIOPIAN CALENDAR ============ */
+const nowS = () => new Date(Date.now() + timeOffset);
+function ethInfo(d) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US-u-ca-ethiopic", { day: "numeric", month: "numeric", year: "numeric" }).formatToParts(d).filter(x => x.type !== "literal").map(x => [x.type, x.value]));
+  const etYear = parseInt(p.year, 10), etMonth = parseInt(p.month, 10), etDay = parseInt(p.day, 10);
+  return { etYear, etMonth, etDay, cycleKey: etYear + "-" + etMonth };
+}
+async function syncServer() {
+  if (!API.base) { timeOffset = 0; return; }
+  try {
+    const r = await fetch(API.base + "/api/time?meter=" + encodeURIComponent(active?.meterNumber || ""));
+    const j = await r.json();
+    timeOffset = new Date(j.now).getTime() - Date.now();
+    challenge = j.challenge;
+  } catch { /* keep last offset */ }
+}
+function makeChallenge() { // DEMO only: real challenge must come from server
+  const a = new Uint32Array(1); crypto.getRandomValues(a);
+  return String(1000 + (a[0] % 9000));
+}
+
+/* ============ BILLING & READING LOGIC ============ */
+function effectivePrev(rec) { // last submitted reading from an earlier cycle becomes the new previous reading
+  const last = readings[rec.meterNumber];
+  return last && last.cycleKey !== ethInfo(nowS()).cycleKey ? last.currentReading : rec.previousReading;
+}
+function computeUsage(curr, prev) {
+  if (!Number.isInteger(curr) || curr < 0) return { ok: false };
+  const max = Math.pow(10, METER_DIGITS);
+  if (curr >= max) return { ok: false };
+  if (curr >= prev) return { ok: true, usage: curr - prev, rollover: false };
+  if (prev >= max * 0.9 && curr <= max * 0.1) return { ok: true, usage: max - prev + curr, rollover: true };
+  return { ok: false };
+}
+function billing(rec, usage) {
+  const unpaid = Math.max(0, Number(rec.billing?.unpaidMonths) || 0);
+  const penalty = unpaid * PENALTY;
+  const base = Math.max(0, Number(rec.billing?.totalDueBirr) || 0);
+  return { total: base + usage * RATE + penalty, unpaid, penalty };
+}
+function showBilling(usage) {
+  const b = billing(active, usage);
+  $("dBill").textContent = b.total.toLocaleString() + " Birr";
+  $("dUnpaid").textContent = b.unpaid;
+  $("dPenalty").textContent = b.penalty.toLocaleString() + " Birr";
+}
+function distM(a, b, c, d) { // haversine
+  const R = 6371000, r = x => x * Math.PI / 180, dLat = r(c - a), dLng = r(d - b);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function gpsIssue() {
+  if (!geo) return t("needGps");
+  if (active.lat != null && active.lng != null) {
+    const d = Math.round(distM(geo.lat, geo.lng, active.lat, active.lng));
+    if (d > GEO_RADIUS_M) return t("gpsFar", { d, m: GEO_RADIUS_M });
+  }
+  return null;
+}
+function evaluate() {
+  if (!active || locked) return { can: false, issues: [], usage: 0 };
+  const raw = $("curr").value.trim();
+  const m = raw === "" ? { ok: false } : computeUsage(Number(raw), effectivePrev(active));
+  const issues = [];
+  if (!m.ok) issues.push(t("badInt", { p: effectivePrev(active) }));
+  if (!photo) issues.push(t("needPhoto"));
+  else { if (photoReading !== Number(raw)) issues.push(t("readingChanged")); const g = gpsIssue(); if (g) issues.push(g); }
+  const day = ethInfo(nowS()).etDay;
+  if (day > MAX_DAY) issues.push(t("pastDay", { d: day, m: MAX_DAY }));
+  return { can: issues.length === 0, issues, usage: m.usage || 0, rollover: m.rollover, valid: m.ok };
+}
+
+/* ============ UI ============ */
+function applyI18n() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = t(e.dataset.i18n));
+  updateNet(); renderQueue();
+  if (active) { renderRecord(); validate(); }
+}
+function updateNet() {
+  const on = navigator.onLine;
+  const e = $("net");
+  e.textContent = on ? t("online") : t("offline");
+  e.className = "text-xs px-2.5 py-1.5 rounded-full " + (on ? "bg-emerald-600" : "bg-amber-600");
+}
+function renderQueue() {
+  const show = !navigator.onLine || queue.length > 0;
+  $("queueBanner").classList.toggle("hidden", !show);
+  $("queueText").textContent = t("queue", { n: queue.length });
+}
+function findMatches() {
+  const n = $("sName").value.trim().toLowerCase(), c = $("sCode").value.trim().toLowerCase(), m = $("sMeter").value.trim().toLowerCase();
+  if (!n && !c && !m) return null;
+  return Object.values(DB).filter(x => (!n || (x.fullName || "").toLowerCase().includes(n)) && (!c || (x.customerCode || "").toLowerCase().includes(c)) && (!m || (x.meterNumber || "").toLowerCase().includes(m)));
+}
+function renderResults() {
+  const box = $("results"), list = findMatches();
+  if (!list) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  box.classList.remove("hidden");
+  box.innerHTML = list.length ? list.map(m => `<button type="button" data-pick="${esc(m.meterNumber)}" class="w-full text-left px-3 py-2 hover:bg-sky-50 flex justify-between gap-2">
+    <span><b class="text-sm">${esc(m.fullName)}</b><br><span class="text-[11px] text-slate-600">${esc(t("code"))}: ${esc(m.customerCode)} • ${esc(t("meter"))}: ${esc(m.meterNumber)} • ${esc(m.gandaa)}</span></span>
+    <span class="text-[11px] bg-sky-100 px-2 py-1 rounded self-center">${esc(t("pick"))}</span></button>`).join("")
+    : `<div class="p-3 text-xs text-rose-600">${esc(t("noMatch"))}</div>`;
+}
+function lookup() {
+  const list = findMatches();
+  if (!list) return toast(t("needSearch"));
+  if (!list.length) return renderResults();
+  if (list.length === 1) { $("results").classList.add("hidden"); openRecord(list[0]); }
+  else { renderResults(); toast(t("many", { n: list.length })); }
+}
+
+/* Text-only render: does NOT touch input / photo (fixes language switch bug) */
+function renderRecord() {
+  const r = active;
+  $("dName").textContent = `${r.fullName} (${r.customerCode || ""})`;
+  $("dAddr").textContent = `${r.gandaa || ""} • ${r.specificArea || ""} | ${r.phone || ""}`;
+  $("dMeter").textContent = `${r.meterNumber} (${r.sizeInch}" • ${r.customerType || ""}) • ${t("st")}: ${r.meterStatus || "F"}`;
+  $("dPrev").textContent = effectivePrev(r);
+  $("chCode").textContent = challenge || "----";
+  const ex = lockedRecord();
+  if (ex) {
+    $("lockAlert").classList.remove("hidden");
+    $("lockAlert").textContent = t("locked", { r: ex.currentReading }) + " [" + ex.status + (ex.needsReview ? " • review" : "") + "]";
+    showBilling(ex.usageM3 || 0);
+  } else { $("lockAlert").classList.add("hidden"); showBilling(Number($("dUsage").textContent) || 0); }
+}
+function lockedRecord() {
+  const key = ethInfo(nowS()).cycleKey, c = active.meterNumber;
+  const rec = queue.find(q => q.meterNumber === c) || readings[c];
+  return rec && rec.cycleKey === key && rec.status !== "Rejected" ? rec : null; // rejected -> customer may resubmit
+}
+async function openRecord(rec) {
+  active = rec; photo = null; shotAt = null; geo = null; stopCam();
+  await syncServer();
+  challenge = API.base ? challenge : makeChallenge();
+  $("details").classList.remove("hidden");
+  $("prevBox").classList.add("hidden");
+  $("warn").classList.add("hidden");
+  const ex = lockedRecord();
+  locked = Boolean(ex);
+  $("curr").value = ex ? ex.currentReading : "";
+  $("dUsage").textContent = ex ? ex.usageM3 : "0";
+  $("entry").classList.toggle("opacity-50", locked);
+  $("entry").classList.toggle("pointer-events-none", locked);
+  $("curr").disabled = locked;
+  renderRecord();
+  if (locked) {
+    $("submitBtn").disabled = true;
+    $("submitBtn").className = "bg-amber-600 text-white font-bold px-5 py-3 rounded-lg text-sm";
+    $("note").textContent = t("locked", { r: ex.currentReading });
+  } else validate();
+}
+function validate() {
+  if (!active || locked) return;
+  const raw = $("curr").value.trim(), v = evaluate(), warn = $("warn"), badge = $("badge"), btn = $("submitBtn");
+  $("dUsage").textContent = v.valid ? v.usage : "0";
+  showBilling(v.valid ? v.usage : 0);
+  if (raw !== "" && !v.valid) { warn.textContent = t("badInt", { p: effectivePrev(active) }); warn.classList.remove("hidden"); }
+  else if (v.rollover) { warn.textContent = t("rollover"); warn.classList.remove("hidden"); }
+  else warn.classList.add("hidden");
+  badge.className = "text-xs px-2.5 py-1 rounded font-semibold " + (v.can ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900");
+  badge.textContent = v.can ? t("ready", { u: v.usage }) : (v.issues[0] || t("needPhoto"));
+  btn.disabled = !v.can;
+  btn.className = (v.can ? "bg-sky-700 hover:bg-sky-800 cursor-pointer" : "bg-slate-400 cursor-not-allowed") + " text-white font-bold px-5 py-3 rounded-lg text-sm shadow";
+  $("note").textContent = v.can ? t("ready", { u: v.usage }) : v.issues.join(" • ");
+}
+
+/* ============ CAMERA + GPS + WATERMARK ============ */
+async function startCam() {
+  if (locked) return;
+  const where = `${location.protocol}//${location.host || "-"}${window.self !== window.top ? " [iframe]" : ""}`;
+  if (!window.isSecureContext) return toast(t("camInsecure") + " — " + where);
+  if (!navigator.mediaDevices?.getUserMedia) return toast(t("camNo"));
+  stopCam();
+  const tries = [{ video: { facingMode: { ideal: "environment" } }, audio: false }, { video: true, audio: false }];
+  let err = null;
+  for (const c of tries) {
+    try { stream = await navigator.mediaDevices.getUserMedia(c); err = null; break; }
+    catch (e) { err = e; if (e.name === "NotAllowedError" || e.name === "SecurityError") break; }
+  }
+  if (!stream) {
+    const n = err?.name;
+    console.warn("camera error", err, where);
+    return toast(`[${n || "?"} @ ${where}] ` + (n === "NotAllowedError" || n === "SecurityError" ? t("camBlocked") : n === "NotFoundError" || n === "OverconstrainedError" ? t("camNotFound") : n === "NotReadableError" ? t("camBusy") : t("camDenied")));
+  }
+  const v = $("video"); v.srcObject = stream;
+  $("camBox").classList.remove("hidden");
+  $("camReading").value = $("curr").value;
+  try { await v.play(); } catch { /* autoplay may resolve later */ }
+  ocrManual = false; startOcr();
+}
+function stopCam() {
+  stopOcr();
+  if (stream) { stream.getTracks().forEach(x => x.stop()); stream = null; }
+  $("camBox").classList.add("hidden");
+}
+function getGps() {
+  return new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }),
+      () => res(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+  });
+}
+const pad = n => String(n).padStart(2, "0");
+const fDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fTime = d => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
+/* ---------- Live OCR (Tesseract.js, runs in the browser; best-effort, user always confirms) ---------- */
+function loadTess() {
+  if (tessP) return tessP;
+  tessP = new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js";
+    sc.onload = async () => {
+      try { const w = await Tesseract.createWorker("eng"); await w.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "7" }); res(w); }
+      catch (e) { rej(e); }
+    };
+    sc.onerror = () => rej(new Error("load"));
+    document.head.appendChild(sc);
+  });
+  tessP.catch(() => { tessP = null; });
+  return tessP;
+}
+function cropRoi(src, W, H) { // same area as the green guide frame
+  const sx = W * 0.10, sy = H * 0.40, sw = W * 0.80, sh = H * 0.14, sc = Math.min(3, 900 / sw);
+  const c = document.createElement("canvas"); c.width = Math.round(sw * sc); c.height = Math.round(sh * sc);
+  const x = c.getContext("2d"); x.filter = "grayscale(1) contrast(1.8)";
+  x.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+async function ocrDigits(canvas) {
+  try {
+    const w = await loadTess(); const { data } = await w.recognize(canvas);
+    const d = (data.text || "").replace(/\D/g, "");
+    return d.length === METER_DIGITS && data.confidence >= 50 ? d : null;
+  } catch { return null; }
+}
+const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+function startOcr() {
+  stopOcr(); ocrHist = [];
+  const st = $("ocrStatus"); st.textContent = t("ocrLoading");
+  loadTess().then(() => { if (ocrTimer) st.textContent = t("ocrAim"); }).catch(() => { st.textContent = t("ocrOff"); });
+  ocrTimer = setInterval(ocrTick, 1300);
+}
+function stopOcr() { clearInterval(ocrTimer); ocrTimer = null; }
+async function ocrTick() {
+  const v = $("video");
+  if (ocrBusy || !v.videoWidth || !stream || !tessP || ocrManual || !active) return;
+  ocrBusy = true;
+  try {
+    const d = await ocrDigits(cropRoi(v, v.videoWidth, v.videoHeight));
+    if (!d) { ocrHist = []; return; }
+    ocrHist.push(d); ocrHist = ocrHist.slice(-3);
+    if (ocrHist.length >= 2 && ocrHist.at(-1) === ocrHist.at(-2)) { // two identical reads in a row
+      const n = Number(d);
+      if (computeUsage(n, effectivePrev(active)).ok && !ocrManual) {
+        $("camReading").value = n; $("curr").value = n; validate();
+        $("ocrStatus").textContent = t("ocrFound", { v: d });
+      }
+    }
+  } finally { ocrBusy = false; }
+}
+function readingForShot() { // reading must be valid BEFORE the photo is taken (it is stamped on the photo)
+  const raw = $("curr").value.trim();
+  const m = raw === "" ? { ok: false } : computeUsage(Number(raw), effectivePrev(active));
+  if (!m.ok) { toast(t("badInt", { p: effectivePrev(active) })); ($("camBox").classList.contains("hidden") ? $("curr") : $("camReading")).focus(); return null; }
+  return Number(raw);
+}
+async function capture() {
+  const v = $("video");
+  if (!v.videoWidth) return toast(t("camWait"));
+  const r = readingForShot(); if (r === null) return;
+  toast(t("capturing"));
+  ocrShot = await withTimeout(ocrDigits(cropRoi(v, v.videoWidth, v.videoHeight)), 7000);
+  if (ocrShot && Number(ocrShot) !== r) toast(t("ocrDiff", { o: ocrShot, r }));
+  await stamp(v, v.videoWidth, v.videoHeight, "camera");
+}
+function fromFile(e) {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f || !active || locked) return;
+  if (readingForShot() === null) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = async () => { ocrShot = await withTimeout(ocrDigits(cropRoi(img, img.naturalWidth, img.naturalHeight)), 7000); await stamp(img, img.naturalWidth, img.naturalHeight, "file"); URL.revokeObjectURL(url); };
+  img.onerror = () => toast(t("camDenied"));
+  img.src = url;
+}
+async function stamp(src, sw, sh, source) {
+  const when = nowS();
+  toast(t("capturing"));
+  const gpsP = getGps();
+  const scale = Math.min(1, 800 / Math.max(sw, sh));
+  const c = document.createElement("canvas");
+  c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
+  const x = c.getContext("2d");
+  x.drawImage(src, 0, 0, c.width, c.height);
+  stopCam();
+  geo = await gpsP;
+  if (!geo) toast(t("gpsNeed"));
+  const reading = Number($("curr").value);
+  const h = Math.max(78, Math.round(c.height * 0.2)), y0 = c.height - h, f = Math.max(11, Math.round(h * 0.2));
+  x.fillStyle = "rgba(15,23,42,.88)"; x.fillRect(0, y0, c.width, h);
+  x.textBaseline = "middle"; x.textAlign = "left";
+  x.font = `bold ${f}px monospace`;
+  x.fillStyle = "#38bdf8"; x.fillText(`${active.meterNumber}  ${t("ch")}: ${challenge}`, 10, y0 + h * 0.14);
+  x.fillStyle = "#f8fafc"; x.fillText(`${fDate(when)} ${fTime(when)}`, 10, y0 + h * 0.36);
+  x.fillStyle = "#fde047"; x.fillText(geo ? `${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)} ±${geo.acc}m` : "GPS: n/a", 10, y0 + h * 0.58);
+  x.font = `bold ${Math.round(f * 1.4)}px monospace`;
+  x.fillStyle = "#4ade80"; x.fillText(`${t("curr").replace(" *", "")}: ${reading} m³`, 10, y0 + h * 0.83);
+  photo = c.toDataURL("image/jpeg", 0.7);
+  shotAt = when; photoSource = source; photoReading = reading;
+  $("prevImg").src = photo;
+  $("prevTime").textContent = `${fDate(when)} • ${fTime(when)} • ${t("ch")} ${challenge}`;
+  $("prevGps").textContent = geo ? `${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)} (±${geo.acc} m)` : "GPS: n/a";
+  $("prevBox").classList.remove("hidden");
+  validate();
+}
+async function sha256(s) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+/* ============ SUBMIT / SYNC ============ */
+async function submit() {
+  if (!active || locked) return;
+  const key = ethInfo(shotAt).cycleKey, code = active.meterNumber;
+  if (readings[code]?.cycleKey === key && readings[code].status !== "Rejected") { toast(t("already")); return openRecord(active); }
+  const v = evaluate();
+  if (!v.can) return toast(v.issues.join(" • "));
+  const hash = await sha256(photo);
+  if (usedHashes.includes(hash)) return toast(t("dup"));
+
+  const curr = Number($("curr").value), prev = effectivePrev(active);
+  const avg = Number(active.avgUsage) || 0;
+  const ocrMismatch = ocrShot != null && Number(ocrShot) !== curr;
+  const needsReview = Boolean(ocrMismatch || (avg > 0 && v.usage > avg * SPIKE_RATIO) || v.rollover || photoSource === "file"); // gallery/file photos are always reviewed
+  const b = billing(active, v.usage);
+  const payload = {
+    meterNumber: code, cycleKey: key, previousReading: prev, currentReading: curr, usageM3: v.usage, rollover: Boolean(v.rollover),
+    monthBirr: b.total, unpaidMonths: b.unpaid, penaltyBirr: b.penalty,
+    challenge, source: photoSource, ocrReading: ocrShot, ocrMismatch, photoUrl: photo, photoSha256: hash, gps: geo,
+    capturedAtServerClock: shotAt.toISOString(), submittedAt: nowS().toISOString(),
+    needsReview, status: "Pending"
+  };
+  if (needsReview && !v.rollover) toast(t("review"));
+
+  usedHashes.push(hash); save(K.h, usedHashes);
+  if (!navigator.onLine) {
+    queue = queue.filter(q => q.meterNumber !== code); queue.push(payload);
+    if (!save(K.q, queue)) { queue[queue.length - 1].photoUrl = null; save(K.q, queue); toast(t("storeFull")); }
+    renderQueue(); toast(t("savedOff", { r: curr }));
+  } else {
+    const ok = await postReading(payload);
+    if (!ok) { queue.push(payload); save(K.q, queue); renderQueue(); toast(t("noNet")); }
+    else { readings[code] = payload; if (!save(K.rd, readings)) { readings[code] = { ...payload, photoUrl: null }; save(K.rd, readings); toast(t("storeFull")); } toast(t("sent", { r: curr })); }
+  }
+  openRecord(active);
+}
+async function postReading(p) {
+  if (!API.base) return true; // demo
+  try { const r = await fetch(API.base + "/api/readings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) }); return r.ok; }
+  catch { return false; }
+}
+async function syncQueue() {
+  if (!navigator.onLine) return toast(t("noNet"));
+  const rest = [];
+  for (const it of queue) {
+    if (await postReading(it)) readings[it.meterNumber] = { ...it, syncedAt: nowS().toISOString() }; else rest.push(it);
+  }
+  queue = rest; save(K.rd, readings); save(K.q, queue); renderQueue();
+  if (active) openRecord(active);
+  if (!rest.length) toast(t("synced"));
+}
+function resetForm() {
+  stopCam(); active = null; locked = false; photo = null; shotAt = null; geo = null;
+  ["sName", "sCode", "sMeter"].forEach(i => $(i).value = "");
+  $("results").classList.add("hidden"); $("details").classList.add("hidden");
+}
+
+/* ============ EVENTS ============ */
+["sName", "sCode", "sMeter"].forEach(id => {
+  $(id).addEventListener("input", renderResults);
+  $(id).addEventListener("focus", renderResults);
+  $(id).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); lookup(); } });
+});
+$("results").addEventListener("click", e => {
+  const b = e.target.closest("[data-pick]"); if (!b) return;
+  const rec = DB[b.dataset.pick]; if (!rec) return;
+  $("sName").value = rec.fullName; $("sCode").value = rec.customerCode || ""; $("sMeter").value = rec.meterNumber;
+  $("results").classList.add("hidden"); openRecord(rec);
+});
+$("searchBtn").addEventListener("click", lookup);
+$("curr").addEventListener("input", () => { $("camReading").value = $("curr").value; validate(); });
+$("camReading").addEventListener("input", e => { ocrManual = true; $("curr").value = e.target.value; validate(); });
+$("camBtn").addEventListener("click", startCam);
+$("camClose").addEventListener("click", stopCam);
+$("shotBtn").addEventListener("click", capture);
+$("fileCam").addEventListener("change", fromFile);
+$("submitBtn").addEventListener("click", submit);
+$("resetBtn").addEventListener("click", resetForm);
+$("syncBtn").addEventListener("click", syncQueue);
+$("lang").addEventListener("change", e => { lang = e.target.value; applyI18n(); });
+window.addEventListener("online", () => { updateNet(); renderQueue(); if (queue.length) syncQueue(); });
+window.addEventListener("offline", () => { updateNet(); renderQueue(); });
+
+window.addEventListener("storage", e => { // live link with admin page
+  if (e.key === K.db) DB = load(K.db, DB);
+  if (e.key === K.rd) { readings = load(K.rd, {}); if (active) { if (locked) openRecord(active); else renderRecord(); } }
+});
+(async function init() {
+  if (API.base) {
+    try { DB = Object.fromEntries((await (await fetch(API.base + "/api/customers")).json()).map(c => [c.meterNumber, c])); save(K.db, DB); } catch { /* use cached */ }
+  }
+  applyI18n();
+})();
+</script>
+</body>
+</html>
