@@ -25,6 +25,7 @@
     <h2 class="font-bold text-lg text-sky-900" data-i18n="loginTitle"></h2>
     <input id="aUser" autocomplete="username" placeholder="admin" class="w-full border rounded-lg px-3 py-2 text-sm" />
     <input id="aPin" type="password" autocomplete="current-password" placeholder="PIN" class="w-full border rounded-lg px-3 py-2 text-sm" />
+    <p id="modeNote" class="text-[11px] text-slate-500"></p>
     <p id="loginErr" class="hidden text-xs text-rose-600 font-semibold"></p>
     <button id="loginBtn" class="w-full bg-sky-800 text-white font-bold py-2.5 rounded-lg" data-i18n="login"></button>
   </section>
@@ -83,6 +84,18 @@ const SEED = {
 let DB = load(K.db, null); if (!DB) { DB = SEED; save(K.db, DB); }
 let RD = load(K.rd, {});
 let authed = false, lang = "om", filter = "ALL", editing = null;
+const API = { on: false, token: null }; // on = true when the Node server answers /api/ping
+async function api(path, method = "GET", body) {
+  try {
+    const r = await fetch(path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + API.token }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401) { toast(t("expired")); setAuth(false); return null; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { toast(j.message || j.error || "error"); return null; }
+    return j;
+  } catch { toast(t("noNet")); return null; }
+}
+async function loadServer() { const j = await api("/api/admin/data"); if (j) { DB = j.customers; RD = j.readings; render(); } }
+const photoSrc = r => API.on ? r.photoUrl + "?t=" + encodeURIComponent(API.token) : r.photoUrl;
 
 const I = {
 om: { sub:"Fuula Bulchiinsa", logout:"Ba'i", loginTitle:"Seensa Admin", login:"Seeni", badLogin:"Maqaa ykn PIN sirrii miti!", toggle:"+ Form", print:"Print", add:"Maamila haaraa galchi", edit:"Maamila sirreessi", save:"Kuusi", cancel:"Dhiisi",
@@ -90,19 +103,19 @@ om: { sub:"Fuula Bulchiinsa", logout:"Ba'i", loginTitle:"Seensa Admin", login:"S
  kTotal:"Hunda", kPending:"Pending", kApproved:"Approved", kRejected:"Rejected", kNone:"Hin ergamne", kReview:"Ilaalamuu qaba",
  th1:"Maamila & Meetira", th2:"Iddoo", th3:"Dubbisa", th4:"Suuraa & Mirkaneessa", th5:"Kaffaltii", th6:"Haala", th7:"Gocha",
  all:"Hunda", approve:"Approve", reject:"Reject", editBtn:"Edit", view:"Ilaali", prev:"Dura", now:"Haaraa", use:"Fayyadama", rollover:"Rollover", review:"⚠ Ilaali", noGps:"GPS hin jiru", gpsFar:"GPS: {d} m (daangaa ol)", gpsOk:"GPS: {d} m ✓", noLoc:"GPS meetiraa hin galmoofne", code:"Koodii", months:"Ji'a", penalty:"Adabbii", st_Pending:"Pending", st_Approved:"Approved", st_Rejected:"Rejected", st_NONE:"Hin ergamne",
- mFill:"Dirqama hunda guuti!", mExists:"Meetirri '{m}' duraan jira!", mAdded:"'{n}' galmaa'eera!", mUpdated:"'{n}' sirreeffameera!", mApproved:"'{n}' ({r} m³) mirkanaa'eera!", mRejected:"'{n}' ({r} m³) didameera; maamilli irra deebi'ee erguu danda'a.", mFull:"Kuusaan guutameera!" },
+ mFill:"Dirqama hunda guuti!", mExists:"Meetirri '{m}' duraan jira!", mAdded:"'{n}' galmaa'eera!", mUpdated:"'{n}' sirreeffameera!", mApproved:"'{n}' ({r} m³) mirkanaa'eera!", mRejected:"'{n}' ({r} m³) didameera; maamilli irra deebi'ee erguu danda'a.", mFull:"Kuusaan guutameera!", expired:"Seensi darbeera; irra deebi'ii seeni.", noNet:"Server qunnamuu hin dandeenye." },
 am: { sub:"የአስተዳዳሪ ገጽ", logout:"ውጣ", loginTitle:"የአስተዳዳሪ መግቢያ", login:"ግባ", badLogin:"ስም ወይም PIN ትክክል አይደለም!", toggle:"+ ቅጽ", print:"አትም", add:"አዲስ ደንበኛ መዝግብ", edit:"ደንበኛ አስተካክል", save:"አስቀምጥ", cancel:"ሰርዝ",
  f_fullName:"የደንበኛ ስም", f_gandaa:"ገንዳ", f_specificArea:"ልዩ አካባቢ", f_phone:"ስልክ", f_customerCode:"የደንበኛ ኮድ", f_meterNumber:"የቆጣሪ ቁጥር", f_sizeInch:"መጠን (ኢንች)", f_previousReading:"ንባብ (m³)", f_customerType:"የደንበኛ አይነት", f_meterStatus:"የቆጣሪ ሁኔታ", f_lat:"Latitude (GPS)", f_lng:"Longitude (GPS)", f_avgUsage:"አማካይ ፍጆታ (m³)",
  kTotal:"ሁሉም", kPending:"በመጠባበቅ", kApproved:"ጸድቋል", kRejected:"ውድቅ", kNone:"ያልተላከ", kReview:"ይመርመር",
  th1:"ደንበኛ እና ቆጣሪ", th2:"አካባቢ", th3:"ንባብ", th4:"ፎቶ እና ማረጋገጫ", th5:"ክፍያ", th6:"ሁኔታ", th7:"እርምጃ",
  all:"ሁሉም", approve:"አጽድቅ", reject:"ውድቅ", editBtn:"አስተካክል", view:"ይመልከቱ", prev:"የቀድሞ", now:"አዲስ", use:"ፍጆታ", rollover:"Rollover", review:"⚠ ይመርመር", noGps:"GPS የለም", gpsFar:"GPS: {d} ሜ (ከገደብ በላይ)", gpsOk:"GPS: {d} ሜ ✓", noLoc:"የቆጣሪ GPS አልተመዘገበም", code:"ኮድ", months:"ወር", penalty:"ቅጣት", st_Pending:"በመጠባበቅ", st_Approved:"ጸድቋል", st_Rejected:"ውድቅ", st_NONE:"ያልተላከ",
- mFill:"ሁሉንም አስፈላጊ መረጃ ይሙሉ!", mExists:"ቆጣሪ '{m}' ቀድሞ ተመዝግቧል!", mAdded:"'{n}' ተመዝግቧል!", mUpdated:"'{n}' ተስተካክሏል!", mApproved:"'{n}' ({r} m³) ጸድቋል!", mRejected:"'{n}' ({r} m³) ውድቅ ሆኗል፤ ደንበኛው እንደገና መላክ ይችላል።", mFull:"ማከማቻ ሞልቷል!" },
+ mFill:"ሁሉንም አስፈላጊ መረጃ ይሙሉ!", mExists:"ቆጣሪ '{m}' ቀድሞ ተመዝግቧል!", mAdded:"'{n}' ተመዝግቧል!", mUpdated:"'{n}' ተስተካክሏል!", mApproved:"'{n}' ({r} m³) ጸድቋል!", mRejected:"'{n}' ({r} m³) ውድቅ ሆኗል፤ ደንበኛው እንደገና መላክ ይችላል።", mFull:"ማከማቻ ሞልቷል!", expired:"ክፍለ ጊዜው አብቅቷል፤ እንደገና ይግቡ።", noNet:"ሰርቨሩን ማግኘት አልተቻለም።" },
 en: { sub:"Office Admin Portal", logout:"Logout", loginTitle:"Admin Login", login:"Login", badLogin:"Invalid username or PIN!", toggle:"+ Form", print:"Print", add:"Add New Customer", edit:"Edit Customer", save:"Save", cancel:"Cancel",
  f_fullName:"Customer name", f_gandaa:"Gandaa", f_specificArea:"Specific area", f_phone:"Phone", f_customerCode:"Customer code", f_meterNumber:"Water meter no.", f_sizeInch:"Size (inch)", f_previousReading:"Reading (m³)", f_customerType:"Customer type", f_meterStatus:"Meter status", f_lat:"Latitude (GPS)", f_lng:"Longitude (GPS)", f_avgUsage:"Average usage (m³)",
  kTotal:"Total", kPending:"Pending", kApproved:"Approved", kRejected:"Rejected", kNone:"Not submitted", kReview:"Needs review",
  th1:"Customer & Meter", th2:"Area", th3:"Reading", th4:"Photo & Verification", th5:"Bill", th6:"Status", th7:"Actions",
  all:"All", approve:"Approve", reject:"Reject", editBtn:"Edit", view:"View", prev:"Prev", now:"New", use:"Usage", rollover:"Rollover", review:"⚠ Review", noGps:"No GPS", gpsFar:"GPS: {d} m (over limit)", gpsOk:"GPS: {d} m ✓", noLoc:"Meter location not registered", code:"Code", months:"Months", penalty:"Penalty", st_Pending:"Pending", st_Approved:"Approved", st_Rejected:"Rejected", st_NONE:"Not submitted",
- mFill:"Fill in all required fields!", mExists:"Meter '{m}' already exists!", mAdded:"'{n}' registered!", mUpdated:"'{n}' updated!", mApproved:"'{n}' ({r} m³) approved!", mRejected:"'{n}' ({r} m³) rejected; the customer may resubmit.", mFull:"Storage is full!" }
+ mFill:"Fill in all required fields!", mExists:"Meter '{m}' already exists!", mAdded:"'{n}' registered!", mUpdated:"'{n}' updated!", mApproved:"'{n}' ({r} m³) approved!", mRejected:"'{n}' ({r} m³) rejected; the customer may resubmit.", mFull:"Storage is full!", expired:"Session expired; please log in again.", noNet:"Cannot reach the server." }
 };
 const t = (k, v = {}) => (I[lang][k] ?? I.om[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
 const $ = id => document.getElementById(id);
@@ -112,7 +125,7 @@ async function sha256(s) { const b = await crypto.subtle.digest("SHA-256", new T
 
 /* Same Ethiopian-calendar cycle logic as the customer page */
 function cycle() {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US-u-ca-ethiopic", { day: "numeric", month: "numeric", year: "numeric" }).formatToParts(new Date()).filter(x => x.type !== "literal").map(x => [x.type, x.value]));
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US-u-ca-ethiopic", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Africa/Addis_Ababa" }).formatToParts(new Date()).filter(x => x.type !== "literal").map(x => [x.type, x.value]));
   return parseInt(p.year, 10) + "-" + parseInt(p.month, 10);
 }
 const curReading = m => { const r = RD[m.meterNumber]; return r && r.cycleKey === cycle() ? r : null; };
@@ -142,7 +155,7 @@ function buildForm() {
 function fillForm(m) { FIELDS.forEach(([n]) => { const v = m[n]; $("f_" + n).value = v ?? ""; }); $("f_meterNumber").readOnly = true; }
 function startEdit(code) { editing = code; $("custForm").classList.remove("hidden"); buildForm(); $("custForm").scrollIntoView({ behavior: "smooth" }); }
 function endEdit() { editing = null; buildForm(); }
-function submitForm(e) {
+async function submitForm(e) {
   e.preventDefault();
   const v = {}; FIELDS.forEach(([n]) => v[n] = $("f_" + n).value.trim());
   v.meterNumber = v.meterNumber.toUpperCase();
@@ -153,16 +166,21 @@ function submitForm(e) {
     sizeInch: v.sizeInch, customerType: v.customerType, meterStatus: v.meterStatus, previousReading: Math.max(0, Math.trunc(Number(v.previousReading) || 0)),
     lat: num("lat"), lng: num("lng"), avgUsage: num("avgUsage") };
   if (!editing && DB[rec.meterNumber]) return toast(t("mExists", { m: rec.meterNumber }));
-  DB[rec.meterNumber] = rec;
-  if (!save(K.db, DB)) return toast(t("mFull"));
+  if (API.on) { if (!(await api("/api/admin/customers", "POST", rec))) return; await loadServer(); }
+  else { DB[rec.meterNumber] = rec; if (!save(K.db, DB)) return toast(t("mFull")); }
   toast(t(editing ? "mUpdated" : "mAdded", { n: rec.fullName }));
   editing = null; buildForm(); render();
 }
 
 /* ---------- Review actions ---------- */
-function decide(code, status) {
+async function decide(code, status) {
   const r = curReading(DB[code] || {}), m = DB[code];
   if (!r || !m || r.status !== "Pending") return;
+  if (API.on) {
+    if (!(await api("/api/admin/decision", "POST", { meter: code, status }))) return;
+    toast(t(status === "Approved" ? "mApproved" : "mRejected", { n: m.fullName, r: r.currentReading }));
+    await loadServer(); return;
+  }
   r.status = status; r[status === "Approved" ? "approvedAt" : "rejectedAt"] = new Date().toISOString();
   if (status === "Approved") m.previousReading = Number(r.currentReading);
   RD[code] = r;
@@ -192,12 +210,12 @@ function render() {
       else if (m.lat == null || m.lng == null) gps = `<span class="text-amber-700">${esc(t("noLoc"))}</span>`;
       else { const d = Math.round(distM(r.gps.lat, r.gps.lng, m.lat, m.lng)); gps = d > GEO_RADIUS_M ? `<span class="text-rose-700 font-semibold">${esc(t("gpsFar", { d }))}</span>` : `<span class="text-emerald-700">${esc(t("gpsOk", { d }))}</span>`; }
     }
-    const flags = r ? [r.needsReview ? `<span class="text-rose-700 font-bold">${esc(t("review"))}</span>` : "", r.rollover ? `<span class="text-amber-700">${esc(t("rollover"))}</span>` : ""].filter(Boolean).join(" • ") : "";
+    const flags = r ? [r.needsReview ? `<span class="text-rose-700 font-bold">${esc(t("review"))}</span>` : "", r.rollover ? `<span class="text-amber-700">${esc(t("rollover"))}</span>` : "", r.flags?.length ? `<span class="text-slate-600">${esc(r.flags.join(", "))}</span>` : ""].filter(Boolean).join(" • ") : "";
     return `<tr class="hover:bg-slate-50 align-top">
       <td class="p-3"><div class="font-bold">${esc(m.fullName)}</div><div class="text-xs text-slate-500">${esc(t("code"))}: ${esc(m.customerCode)} • ${esc(m.phone)}</div><div class="text-xs text-sky-800 font-mono font-bold">${c} (${esc(m.sizeInch)}") [${esc(m.meterStatus)}]</div></td>
       <td class="p-3"><div class="font-semibold">${esc(m.gandaa)}</div><div class="text-xs text-slate-500">${esc(m.specificArea)}</div><div class="text-xs text-indigo-700">${esc(m.customerType)}</div></td>
       <td class="p-3">${r ? `${esc(t("prev"))}: <b>${esc(r.previousReading)}</b> → ${esc(t("now"))}: <b>${esc(r.currentReading)}</b><div class="text-xs text-emerald-700 font-semibold">${esc(t("use"))}: ${esc(r.usageM3)} m³</div>${flags ? `<div class="text-xs">${flags}</div>` : ""}` : `<b>${esc(m.previousReading)} m³</b>`}</td>
-      <td class="p-3 text-[11px] font-mono space-y-0.5">${r ? `${r.photoUrl ? `<button data-view="${c}" class="inline-flex items-center gap-1.5 text-sky-700 font-semibold font-sans"><img src="${esc(r.photoUrl)}" class="w-10 h-8 object-cover rounded border" alt=""/>${esc(t("view"))}</button>` : ""}<div>${esc(t("code"))}: ${esc(r.challenge)}</div>${r.ocrReading != null ? `<div class="${r.ocrMismatch ? "text-rose-700 font-bold" : "text-emerald-700"}">OCR: ${esc(r.ocrReading)} ${r.ocrMismatch ? "≠" : "✓"}</div>` : ""}<div>${esc((r.capturedAtServerClock || "").replace("T", " ").slice(0, 19))}</div><div>${gps}</div>` : "-"}</td>
+      <td class="p-3 text-[11px] font-mono space-y-0.5">${r ? `${r.photoUrl ? `<button data-view="${c}" class="inline-flex items-center gap-1.5 text-sky-700 font-semibold font-sans"><img src="${esc(photoSrc(r))}" class="w-10 h-8 object-cover rounded border" alt=""/>${esc(t("view"))}</button>` : ""}<div>${esc(t("code"))}: ${esc(r.challenge)}</div>${r.ocrReading != null ? `<div class="${r.ocrMismatch ? "text-rose-700 font-bold" : "text-emerald-700"}">OCR: ${esc(r.ocrReading)} ${r.ocrMismatch ? "≠" : "✓"}</div>` : ""}<div>${esc((r.capturedAtServerClock || "").replace("T", " ").slice(0, 19))}</div><div>${gps}</div>` : "-"}</td>
       <td class="p-3"><b>${b.total.toLocaleString()} Birr</b><div class="text-xs text-slate-500">${b.unpaid} ${esc(t("months"))} • ${esc(t("penalty"))}: <b class="text-rose-700">${b.penalty}</b></div></td>
       <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${bc[s]}">${esc(t("st_" + s))}</span></td>
       <td class="p-3 no-print"><div class="flex flex-wrap gap-1">${s === "Pending" ? `<button data-ok="${c}" class="bg-emerald-600 text-white px-2 py-1 rounded text-xs font-semibold">${esc(t("approve"))}</button><button data-no="${c}" class="bg-rose-600 text-white px-2 py-1 rounded text-xs font-semibold">${esc(t("reject"))}</button>` : ""}<button data-edit="${c}" class="bg-sky-600 text-white px-2 py-1 rounded text-xs font-semibold">${esc(t("editBtn"))}</button></div></td></tr>`;
@@ -206,9 +224,9 @@ function render() {
 
 function exportCSV() {
   const cell = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-  const rows = [["Name", "Gandaa", "Area", "Phone", "CustomerCode", "Meter", "Size", "Reading", "Type", "MeterStatus", "CurrentReading", "Usage_m3", "Bill_Birr", "UnpaidMonths", "Penalty_Birr", "ServerCapturedAt", "Challenge", "GPS_lat", "GPS_lng", "NeedsReview", "Rollover", "PhotoSHA256", "Status"]];
+  const rows = [["Name", "Gandaa", "Area", "Phone", "CustomerCode", "Meter", "Size", "Reading", "Type", "MeterStatus", "CurrentReading", "Usage_m3", "Bill_Birr", "UnpaidMonths", "Penalty_Birr", "ServerCapturedAt", "Challenge", "GPS_lat", "GPS_lng", "NeedsReview", "Rollover", "PhotoSHA256", "OCR", "Flags", "Status"]];
   Object.values(DB).forEach(m => { const r = curReading(m), b = billFor(m, r);
-    rows.push([m.fullName, m.gandaa, m.specificArea, m.phone, m.customerCode, m.meterNumber, m.sizeInch, m.previousReading, m.customerType, m.meterStatus, r?.currentReading, r?.usageM3, b.total, b.unpaid, b.penalty, r?.capturedAtServerClock, r?.challenge, r?.gps?.lat, r?.gps?.lng, r?.needsReview ? "YES" : "", r?.rollover ? "YES" : "", r?.photoSha256, t("st_" + statusOf(m))]); });
+    rows.push([m.fullName, m.gandaa, m.specificArea, m.phone, m.customerCode, m.meterNumber, m.sizeInch, m.previousReading, m.customerType, m.meterStatus, r?.currentReading, r?.usageM3, b.total, b.unpaid, b.penalty, r?.capturedAtServerClock, r?.challenge, r?.gps?.lat, r?.gps?.lng, r?.needsReview ? "YES" : "", r?.rollover ? "YES" : "", r?.photoSha256, r?.ocrReading, (r?.flags || []).join("|"), t("st_" + statusOf(m))]); });
   const blob = new Blob(["\ufeff" + rows.map(r => r.map(cell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `SmartWater_${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -219,15 +237,21 @@ function applyI18n() {
   document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = t(e.dataset.i18n));
   if (authed) { const keep = {}; FIELDS.forEach(([n]) => keep[n] = $("f_" + n)?.value); buildForm(); if (!editing) FIELDS.forEach(([n]) => { if (keep[n] != null && n !== "previousReading") $("f_" + n).value = keep[n]; }); render(); }
 }
-function setAuth(on) {
-  authed = on;
+async function setAuth(on) {
+  authed = on; if (!on) API.token = null;
   $("loginBox").classList.toggle("hidden", on); $("dash").classList.toggle("hidden", !on); $("logout").classList.toggle("hidden", !on);
-  if (on) { DB = load(K.db, DB); RD = load(K.rd, RD); buildForm(); render(); }
+  if (on) { if (API.on) await loadServer(); else { DB = load(K.db, DB); RD = load(K.rd, RD); } buildForm(); render(); }
 }
 async function doLogin() {
-  const ok = $("aUser").value.trim().toLowerCase() === ADMIN.user && (await sha256($("aPin").value.trim())) === ADMIN.pinHash;
+  let ok = false;
+  if (API.on) { // real login on the server
+    try {
+      const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user: $("aUser").value.trim(), pin: $("aPin").value }) });
+      if (r.ok) { API.token = (await r.json()).token; ok = true; } else if (r.status === 429) toast("Too many attempts. Try later.");
+    } catch { toast(t("noNet")); }
+  } else ok = $("aUser").value.trim().toLowerCase() === ADMIN.user && (await sha256($("aPin").value.trim())) === ADMIN.pinHash;
   $("loginErr").classList.toggle("hidden", ok); $("loginErr").textContent = t("badLogin");
-  if (ok) { $("aPin").value = ""; setAuth(true); }
+  if (ok) { $("aPin").value = ""; await setAuth(true); }
 }
 
 /* ---------- Events ---------- */
@@ -246,16 +270,22 @@ $("tbody").addEventListener("click", e => {
   const ok = g("data-ok"), no = g("data-no"), ed = g("data-edit"), vw = g("data-view");
   if (ok) decide(ok, "Approved"); else if (no) decide(no, "Rejected"); else if (ed) startEdit(ed);
   else if (vw) { const r = curReading(DB[vw]); if (!r?.photoUrl) return;
-    $("mTitle").textContent = `${DB[vw].fullName} (${vw}) — ${r.currentReading} m³`; $("mImg").src = r.photoUrl;
+    $("mTitle").textContent = `${DB[vw].fullName} (${vw}) — ${r.currentReading} m³`; $("mImg").src = photoSrc(r);
     $("mMeta").textContent = `${r.capturedAtServerClock || ""} • SHA-256: ${r.photoSha256 || "-"}`; $("photoModal").classList.remove("hidden"); }
 });
 $("mClose").addEventListener("click", () => $("photoModal").classList.add("hidden"));
 $("photoModal").addEventListener("click", e => { if (e.target.id === "photoModal") $("photoModal").classList.add("hidden"); });
-window.addEventListener("storage", e => { // live link with customer page
+window.addEventListener("storage", e => { // live link with customer page (DEMO/local mode only)
+  if (API.on) return;
   if (e.key === K.rd) { RD = load(K.rd, RD); render(); }
   if (e.key === K.db) { DB = load(K.db, DB); render(); }
 });
-applyI18n();
+(async function init() {
+  try { API.on = (await fetch("/api/ping", { cache: "no-store" })).ok; } catch { API.on = false; }
+  $("modeNote").textContent = API.on ? "Server mode" : "DEMO (local) — not secure";
+  if (API.on) setInterval(() => { if (authed) loadServer(); }, 20000); // pick up new customer submissions
+  applyI18n();
+})();
 </script>
 </body>
 </html>

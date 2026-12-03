@@ -112,7 +112,8 @@
    GET  /api/customers            -> [{meterNumber,...}]
    GET  /api/time?meter=ID        -> {now:ISO, challenge:"4821"}
    POST /api/readings             -> payload below; server re-checks time, challenge, GPS, hash, OCR */
-const API = { base: "" };
+const API = { base: "", on: false }; // on = true automatically when the Node server answers /api/ping
+let authToken = null, authMeter = null;
 const RATE = 25, PENALTY = 50, MAX_DAY = 26, GEO_RADIUS_M = 100, SPIKE_RATIO = 3, METER_DIGITS = 5;
 const K = { db: "swe_db_v4", rd: "swe_rd_v4", q: "swe_q_v4", h: "swe_h_v4" };
 
@@ -133,11 +134,11 @@ let photo = null, shotAt = null, geo = null, challenge = null, timeOffset = 0;
 /* ============ I18N ============ */
 const I = {
 om: { sub:"Fuula Maamilaa", sync:"Sync", heading:"Dubbisa Meetiraa Galmeessi", name:"Maqaa maamilaa", code:"Codee Maamilaa", meter:"Lakkoofsa lakkooftuu", search:"Barbaadi", meterInfo:"Odeeffannoo meetiraa", bill:"Kaffaltii ji'aa", unpaid:"Ji'a hin kaffalamne", penalty:"Adabbii", prev:"Dubbisa duraanii", curr:"Dubbisa haaraa *", usage:"Fayyadama", challenge:"Koodii har'aa:", challengeHint:"Koodii kana waraqaa irratti barreessi, meetira bira kaa'ii suuraa keessatti mul'isi.", openCam:"Kaameeraa bani", close:"Cufi", shot:"Suuraa kaasi", reset:"Haqi", submit:"Gara waajjiraatti ergi",
- online:"Online", offline:"Offline", queue:"Dubbisni {n} ergamuuf eegaa jira.", noMatch:"Bu'aan hin argamne.", pick:"Filadhu", needSearch:"Maqaa, koodii ykn lakkoofsa meetiraa galchi.", many:"Maamiltoota {n} argaman — tokko filadhu.", noNet:"Interneetiin hin jiru.", synced:"Dubbisni ergameera!", locked:"Dubbisni ji'a kanaa ({r} m³) galmaa'eera; ji'a itti aanutti cufameera.", camNo:"Kaameeraan hin deeggaramu.", camDenied:"Kaameeraa banuu hin dandeenye.", gpsNeed:"GPS hayyami; iddoo hin argamne.", gpsFar:"Iddoon meetira irraa {d} m fagaateera (daangaa {m} m).", gpsOk:"GPS ok", badInt:"Dubbisni lakkoofsa guutuu ta'uu qaba (>= {p}).", needPhoto:"Suuraa kaasi", needGps:"GPS barbaachisa", pastDay:"Guyyaa {d} > {m}: ergi cufameera, waajjira qunnami", dup:"Suuraan kun duraan fayyadameera!", savedOff:"Offline: kuufameera ({r} m³).", sent:"Ergameera ({r} m³)!", ready:"Qophaa'eera: {u} m³", already:"Ji'a kanaaf duraan ergameera.", review:"Fayyadamni dachaan olka'eera — waajjirri ilaala.", rollover:"Meetirri 0 irraa deebi'eera (rollover) jedhamee herregameera.", storeFull:"Kuusaan guutameera; suuraan xiqqeeffame ykn hin kuufamne.", camInsecure:"Kaameeraan HTTPS ykn localhost barbaada (file:// ykn http irratti hin hojjetu).", camBlocked:"Kaameeraan dhorkameera. Browser (qubee 🔒 bira) irraa hayyama kennii fuula haaromsi.", camNotFound:"Kaameeraan hin argamne.", camBusy:"App biroon kaameeraa fayyadamaa jira; cufii irra deebi'ii yaali.", camWait:"Kaameeraan hin qophoofne; sekondii muraasa eegi.", capturing:"Suuraa qopheessaa jira...", camFile:"Kaameeraa bilbilaa", readingChanged:"Dubbisni suuraa booda jijjiirameera; suuraa irra deebi'ii kaasi.", camReadingLbl:"Dubbisa haaraa (m³) *", ocrLoading:"OCR qopheessaa jira...", ocrAim:"Lakkoofsa gabateen guutuu daandii magariisa keessa galchi.", ocrOff:"OCR hin argamne (interneetii barbaada); dubbisa harkaan galchi.", ocrFound:"OCR: {v} — sirrii yoo ta'e suuraa kaasi.", ocrDiff:"OCR suuraa irraa {o} dubbise, ati garuu {r} galchite. Sirreessi, ykn ilaalamuuf ergama.", ch:"Koodii", date:"Guyyaa", time:"Sa'aatii", st:"Haala" },
+ online:"Online", offline:"Offline", queue:"Dubbisni {n} ergamuuf eegaa jira.", noMatch:"Bu'aan hin argamne.", pick:"Filadhu", needSearch:"Maqaa, koodii ykn lakkoofsa meetiraa galchi.", many:"Maamiltoota {n} argaman — tokko filadhu.", noNet:"Interneetiin hin jiru.", synced:"Dubbisni ergameera!", locked:"Dubbisni ji'a kanaa ({r} m³) galmaa'eera; ji'a itti aanutti cufameera.", camNo:"Kaameeraan hin deeggaramu.", camDenied:"Kaameeraa banuu hin dandeenye.", gpsNeed:"GPS hayyami; iddoo hin argamne.", gpsFar:"Iddoon meetira irraa {d} m fagaateera (daangaa {m} m).", gpsOk:"GPS ok", badInt:"Dubbisni lakkoofsa guutuu ta'uu qaba (>= {p}).", needPhoto:"Suuraa kaasi", needGps:"GPS barbaachisa", pastDay:"Guyyaa {d} > {m}: ergi cufameera, waajjira qunnami", dup:"Suuraan kun duraan fayyadameera!", savedOff:"Offline: kuufameera ({r} m³).", sent:"Ergameera ({r} m³)!", ready:"Qophaa'eera: {u} m³", already:"Ji'a kanaaf duraan ergameera.", review:"Fayyadamni dachaan olka'eera — waajjirri ilaala.", rollover:"Meetirri 0 irraa deebi'eera (rollover) jedhamee herregameera.", storeFull:"Kuusaan guutameera; suuraan xiqqeeffame ykn hin kuufamne.", camInsecure:"Kaameeraan HTTPS ykn localhost barbaada (file:// ykn http irratti hin hojjetu).", camBlocked:"Kaameeraan dhorkameera. Browser (qubee 🔒 bira) irraa hayyama kennii fuula haaromsi.", camNotFound:"Kaameeraan hin argamne.", camBusy:"App biroon kaameeraa fayyadamaa jira; cufii irra deebi'ii yaali.", camWait:"Kaameeraan hin qophoofne; sekondii muraasa eegi.", capturing:"Suuraa qopheessaa jira...", camFile:"Kaameeraa bilbilaa", readingChanged:"Dubbisni suuraa booda jijjiirameera; suuraa irra deebi'ii kaasi.", camReadingLbl:"Dubbisa haaraa (m³) *", ocrLoading:"OCR qopheessaa jira...", ocrAim:"Lakkoofsa gabateen guutuu daandii magariisa keessa galchi.", ocrOff:"OCR hin argamne (interneetii barbaada); dubbisa harkaan galchi.", ocrFound:"OCR: {v} — sirrii yoo ta'e suuraa kaasi.", ocrDiff:"OCR suuraa irraa {o} dubbise, ati garuu {r} galchite. Sirreessi, ykn ilaalamuuf ergama.", otpPrompt:"Koodii SMS bilbila keetti ergame galchi:", otpBad:"Koodiin dogoggora ykn yeroon darbeera.", needAuth:"Dura OTP mirkaneessi", ch:"Koodii", date:"Guyyaa", time:"Sa'aatii", st:"Haala" },
 am: { sub:"የደንበኛ ገጽ", sync:"አመሳስል", heading:"የውሃ ቆጣሪ ንባብ ይመዝግቡ", name:"የደንበኛ ስም", code:"የደንበኛ ኮድ", meter:"የቆጣሪ ቁጥር", search:"ፈልግ", meterInfo:"የቆጣሪ መረጃ", bill:"የወሩ ክፍያ", unpaid:"ያልተከፈለ ወር", penalty:"ቅጣት", prev:"የቀድሞ ንባብ", curr:"አዲስ ንባብ *", usage:"ፍጆታ", challenge:"የዛሬ ኮድ:", challengeHint:"ኮዱን በወረቀት ጽፈው ከቆጣሪው አጠገብ አስቀምጠው በፎቶው ውስጥ ያሳዩ።", openCam:"ካሜራ ክፈት", close:"ዝጋ", shot:"ፎቶ አንሳ", reset:"አጽዳ", submit:"ወደ ቢሮ ላክ",
- online:"Online", offline:"Offline", queue:"{n} ንባብ ለመላክ በመጠባበቅ ላይ ነው።", noMatch:"ውጤት አልተገኘም።", pick:"ይምረጡ", needSearch:"ስም፣ ኮድ ወይም የቆጣሪ ቁጥር ያስገቡ።", many:"{n} ደንበኞች ተገኝተዋል — አንዱን ይምረጡ።", noNet:"ኢንተርኔት የለም።", synced:"ንባቦች ተልከዋል!", locked:"የዚህ ወር ንባብ ({r} m³) ተመዝግቧል፤ እስከሚቀጥለው ወር ተቆልፏል።", camNo:"ካሜራ አይደገፍም።", camDenied:"ካሜራ መክፈት አልተቻለም።", gpsNeed:"GPS ይፍቀዱ፤ ቦታ አልተገኘም።", gpsFar:"ከቆጣሪው {d} ሜ ርቀዋል (ገደብ {m} ሜ)።", gpsOk:"GPS ok", badInt:"ንባብ ሙሉ ቁጥር መሆን አለበት (>= {p})።", needPhoto:"ፎቶ ያንሱ", needGps:"GPS ያስፈልጋል", pastDay:"ቀን {d} > {m}: መላክ ተዘግቷል፣ ቢሮን ያነጋግሩ", dup:"ይህ ፎቶ ቀድሞ ጥቅም ላይ ውሏል!", savedOff:"Offline: ተቀምጧል ({r} m³)።", sent:"ተልኳል ({r} m³)!", ready:"ዝግጁ: {u} m³", already:"የዚህ ወር ንባብ ተልኳል።", review:"ፍጆታው በጣም ከፍተኛ ነው — ቢሮ ይመረምራል።", rollover:"ቆጣሪው ወደ 0 ተመልሷል (rollover) ተብሎ ተሰልቷል።", storeFull:"ማከማቻ ሞልቷል፤ ፎቶ ተቀንሷል ወይም አልተቀመጠም።", camInsecure:"ካሜራ HTTPS ወይም localhost ይፈልጋል (file:// ወይም http ላይ አይሰራም)።", camBlocked:"ካሜራ ታግዷል። በአሳሹ (🔒 ምልክት) ፈቃድ ይስጡና ገጹን ያድሱ።", camNotFound:"ካሜራ አልተገኘም።", camBusy:"ሌላ መተግበሪያ ካሜራውን እየተጠቀመ ነው፤ ዘግተው እንደገና ይሞክሩ።", camWait:"ካሜራ ገና አልተዘጋጀም፤ ጥቂት ይጠብቁ።", capturing:"ፎቶ በማዘጋጀት ላይ...", camFile:"የስልክ ካሜራ", readingChanged:"ንባብ ከፎቶ በኋላ ተቀይሯል፤ ፎቶውን እንደገና ያንሱ።", camReadingLbl:"አዲስ ንባብ (m³) *", ocrLoading:"OCR በማዘጋጀት ላይ...", ocrAim:"ቁጥሮቹን በአረንጓዴው ፍሬም ውስጥ ያስገቡ።", ocrOff:"OCR አልተገኘም (ኢንተርኔት ያስፈልጋል)፤ ንባቡን በእጅ ያስገቡ።", ocrFound:"OCR: {v} — ትክክል ከሆነ ፎቶ ያንሱ።", ocrDiff:"OCR ከፎቶው {o} አንብቧል፣ እርስዎ ግን {r} አስገብተዋል። ያስተካክሉ ወይም ለምርመራ ይላካል።", ch:"ኮድ", date:"ቀን", time:"ሰዓት", st:"ሁኔታ" },
+ online:"Online", offline:"Offline", queue:"{n} ንባብ ለመላክ በመጠባበቅ ላይ ነው።", noMatch:"ውጤት አልተገኘም።", pick:"ይምረጡ", needSearch:"ስም፣ ኮድ ወይም የቆጣሪ ቁጥር ያስገቡ።", many:"{n} ደንበኞች ተገኝተዋል — አንዱን ይምረጡ።", noNet:"ኢንተርኔት የለም።", synced:"ንባቦች ተልከዋል!", locked:"የዚህ ወር ንባብ ({r} m³) ተመዝግቧል፤ እስከሚቀጥለው ወር ተቆልፏል።", camNo:"ካሜራ አይደገፍም።", camDenied:"ካሜራ መክፈት አልተቻለም።", gpsNeed:"GPS ይፍቀዱ፤ ቦታ አልተገኘም።", gpsFar:"ከቆጣሪው {d} ሜ ርቀዋል (ገደብ {m} ሜ)።", gpsOk:"GPS ok", badInt:"ንባብ ሙሉ ቁጥር መሆን አለበት (>= {p})።", needPhoto:"ፎቶ ያንሱ", needGps:"GPS ያስፈልጋል", pastDay:"ቀን {d} > {m}: መላክ ተዘግቷል፣ ቢሮን ያነጋግሩ", dup:"ይህ ፎቶ ቀድሞ ጥቅም ላይ ውሏል!", savedOff:"Offline: ተቀምጧል ({r} m³)።", sent:"ተልኳል ({r} m³)!", ready:"ዝግጁ: {u} m³", already:"የዚህ ወር ንባብ ተልኳል።", review:"ፍጆታው በጣም ከፍተኛ ነው — ቢሮ ይመረምራል።", rollover:"ቆጣሪው ወደ 0 ተመልሷል (rollover) ተብሎ ተሰልቷል።", storeFull:"ማከማቻ ሞልቷል፤ ፎቶ ተቀንሷል ወይም አልተቀመጠም።", camInsecure:"ካሜራ HTTPS ወይም localhost ይፈልጋል (file:// ወይም http ላይ አይሰራም)።", camBlocked:"ካሜራ ታግዷል። በአሳሹ (🔒 ምልክት) ፈቃድ ይስጡና ገጹን ያድሱ።", camNotFound:"ካሜራ አልተገኘም።", camBusy:"ሌላ መተግበሪያ ካሜራውን እየተጠቀመ ነው፤ ዘግተው እንደገና ይሞክሩ።", camWait:"ካሜራ ገና አልተዘጋጀም፤ ጥቂት ይጠብቁ።", capturing:"ፎቶ በማዘጋጀት ላይ...", camFile:"የስልክ ካሜራ", readingChanged:"ንባብ ከፎቶ በኋላ ተቀይሯል፤ ፎቶውን እንደገና ያንሱ።", camReadingLbl:"አዲስ ንባብ (m³) *", ocrLoading:"OCR በማዘጋጀት ላይ...", ocrAim:"ቁጥሮቹን በአረንጓዴው ፍሬም ውስጥ ያስገቡ።", ocrOff:"OCR አልተገኘም (ኢንተርኔት ያስፈልጋል)፤ ንባቡን በእጅ ያስገቡ።", ocrFound:"OCR: {v} — ትክክል ከሆነ ፎቶ ያንሱ።", ocrDiff:"OCR ከፎቶው {o} አንብቧል፣ እርስዎ ግን {r} አስገብተዋል። ያስተካክሉ ወይም ለምርመራ ይላካል።", otpPrompt:"ወደ ስልክዎ የተላከውን የSMS ኮድ ያስገቡ:", otpBad:"ኮዱ ትክክል አይደለም ወይም ጊዜው አልፏል።", needAuth:"መጀመሪያ OTP ያረጋግጡ", ch:"ኮድ", date:"ቀን", time:"ሰዓት", st:"ሁኔታ" },
 en: { sub:"Customer Portal", sync:"Sync", heading:"Submit Water Meter Reading", name:"Customer name", code:"Customer code", meter:"Water meter no.", search:"Search", meterInfo:"Meter info", bill:"Month bill", unpaid:"Unpaid months", penalty:"Penalty", prev:"Previous reading", curr:"New reading *", usage:"Usage", challenge:"Today's code:", challengeHint:"Write this code on paper and place it next to the meter so it shows in the photo.", openCam:"Open camera", close:"Close", shot:"Capture", reset:"Reset", submit:"Submit to office",
- online:"Online", offline:"Offline", queue:"{n} reading(s) waiting to sync.", noMatch:"No matching results.", pick:"Select", needSearch:"Enter name, code or meter no.", many:"{n} customers found — pick one.", noNet:"No internet connection.", synced:"Readings synced!", locked:"This month's reading ({r} m³) is recorded; locked until next month.", camNo:"Camera not supported.", camDenied:"Unable to open camera.", gpsNeed:"Allow GPS; location unavailable.", gpsFar:"You are {d} m from the meter (limit {m} m).", gpsOk:"GPS ok", badInt:"Reading must be a whole number (>= {p}).", needPhoto:"Capture photo", needGps:"GPS required", pastDay:"Day {d} > {m}: submission closed, contact the office", dup:"This photo was already used!", savedOff:"Offline: saved ({r} m³).", sent:"Submitted ({r} m³)!", ready:"Ready: {u} m³", already:"Already submitted this month.", review:"Usage is unusually high — office will review.", rollover:"Meter rollover (back to 0) was assumed.", storeFull:"Storage full; photo downsized or not stored.", camInsecure:"Camera needs HTTPS or localhost (it does not work on file:// or http).", camBlocked:"Camera is blocked. Allow it in the browser (🔒 icon) and reload.", camNotFound:"No camera found.", camBusy:"Another app is using the camera; close it and retry.", camWait:"Camera not ready yet; wait a moment.", capturing:"Preparing photo...", camFile:"Phone camera", readingChanged:"Reading changed after the photo; retake the photo.", camReadingLbl:"New reading (m³) *", ocrLoading:"Preparing OCR...", ocrAim:"Place the full digit window inside the green frame.", ocrOff:"OCR unavailable (needs internet); enter the reading by hand.", ocrFound:"OCR: {v} — capture if correct.", ocrDiff:"OCR read {o} from the photo but you entered {r}. Fix it, or it will be sent for review.", ch:"Code", date:"Date", time:"Time", st:"Status" }
+ online:"Online", offline:"Offline", queue:"{n} reading(s) waiting to sync.", noMatch:"No matching results.", pick:"Select", needSearch:"Enter name, code or meter no.", many:"{n} customers found — pick one.", noNet:"No internet connection.", synced:"Readings synced!", locked:"This month's reading ({r} m³) is recorded; locked until next month.", camNo:"Camera not supported.", camDenied:"Unable to open camera.", gpsNeed:"Allow GPS; location unavailable.", gpsFar:"You are {d} m from the meter (limit {m} m).", gpsOk:"GPS ok", badInt:"Reading must be a whole number (>= {p}).", needPhoto:"Capture photo", needGps:"GPS required", pastDay:"Day {d} > {m}: submission closed, contact the office", dup:"This photo was already used!", savedOff:"Offline: saved ({r} m³).", sent:"Submitted ({r} m³)!", ready:"Ready: {u} m³", already:"Already submitted this month.", review:"Usage is unusually high — office will review.", rollover:"Meter rollover (back to 0) was assumed.", storeFull:"Storage full; photo downsized or not stored.", camInsecure:"Camera needs HTTPS or localhost (it does not work on file:// or http).", camBlocked:"Camera is blocked. Allow it in the browser (🔒 icon) and reload.", camNotFound:"No camera found.", camBusy:"Another app is using the camera; close it and retry.", camWait:"Camera not ready yet; wait a moment.", capturing:"Preparing photo...", camFile:"Phone camera", readingChanged:"Reading changed after the photo; retake the photo.", camReadingLbl:"New reading (m³) *", ocrLoading:"Preparing OCR...", ocrAim:"Place the full digit window inside the green frame.", ocrOff:"OCR unavailable (needs internet); enter the reading by hand.", ocrFound:"OCR: {v} — capture if correct.", ocrDiff:"OCR read {o} from the photo but you entered {r}. Fix it, or it will be sent for review.", otpPrompt:"Enter the SMS code sent to your phone:", otpBad:"Wrong or expired code.", needAuth:"Verify OTP first", ch:"Code", date:"Date", time:"Time", st:"Status" }
 };
 const t = (k, v = {}) => (I[lang][k] ?? I.om[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
 const $ = id => document.getElementById(id);
@@ -147,14 +148,29 @@ function toast(m) { const e = $("toast"); e.textContent = m; e.classList.remove(
 /* ============ TIME (server-based) & ETHIOPIAN CALENDAR ============ */
 const nowS = () => new Date(Date.now() + timeOffset);
 function ethInfo(d) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US-u-ca-ethiopic", { day: "numeric", month: "numeric", year: "numeric" }).formatToParts(d).filter(x => x.type !== "literal").map(x => [x.type, x.value]));
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US-u-ca-ethiopic", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Africa/Addis_Ababa" }).formatToParts(d).filter(x => x.type !== "literal").map(x => [x.type, x.value]));
   const etYear = parseInt(p.year, 10), etMonth = parseInt(p.month, 10), etDay = parseInt(p.day, 10);
   return { etYear, etMonth, etDay, cycleKey: etYear + "-" + etMonth };
 }
-async function syncServer() {
-  if (!API.base) { timeOffset = 0; return; }
+async function ensureAuth() { // OTP to the phone registered for this meter
+  if (authToken && authMeter === active.meterNumber) return true;
+  const H = { "Content-Type": "application/json" };
   try {
-    const r = await fetch(API.base + "/api/time?meter=" + encodeURIComponent(active?.meterNumber || ""));
+    await fetch(API.base + "/api/otp/request", { method: "POST", headers: H, body: JSON.stringify({ meter: active.meterNumber }) });
+    const otp = window.prompt(t("otpPrompt"));
+    if (!otp) return false;
+    const r = await fetch(API.base + "/api/otp/verify", { method: "POST", headers: H, body: JSON.stringify({ meter: active.meterNumber, otp: otp.trim() }) });
+    if (!r.ok) { toast(t("otpBad")); return false; }
+    authToken = (await r.json()).token; authMeter = active.meterNumber; return true;
+  } catch { return false; }
+}
+async function syncServer() {
+  if (!API.on) { timeOffset = 0; return; }
+  challenge = null;
+  if (!(await ensureAuth())) return;
+  try {
+    const r = await fetch(API.base + "/api/time", { headers: { Authorization: "Bearer " + authToken } });
+    if (r.status === 401) { authToken = null; return; }
     const j = await r.json();
     timeOffset = new Date(j.now).getTime() - Date.now();
     challenge = j.challenge;
@@ -208,6 +224,7 @@ function evaluate() {
   const raw = $("curr").value.trim();
   const m = raw === "" ? { ok: false } : computeUsage(Number(raw), effectivePrev(active));
   const issues = [];
+  if (API.on && !challenge) issues.push(t("needAuth"));
   if (!m.ok) issues.push(t("badInt", { p: effectivePrev(active) }));
   if (!photo) issues.push(t("needPhoto"));
   else { if (photoReading !== Number(raw)) issues.push(t("readingChanged")); const g = gpsIssue(); if (g) issues.push(g); }
@@ -279,7 +296,7 @@ function lockedRecord() {
 async function openRecord(rec) {
   active = rec; photo = null; shotAt = null; geo = null; stopCam();
   await syncServer();
-  challenge = API.base ? challenge : makeChallenge();
+  challenge = API.on ? challenge : makeChallenge();
   $("details").classList.remove("hidden");
   $("prevBox").classList.add("hidden");
   $("warn").classList.add("hidden");
@@ -497,22 +514,31 @@ async function submit() {
     if (!save(K.q, queue)) { queue[queue.length - 1].photoUrl = null; save(K.q, queue); toast(t("storeFull")); }
     renderQueue(); toast(t("savedOff", { r: curr }));
   } else {
-    const ok = await postReading(payload);
-    if (!ok) { queue.push(payload); save(K.q, queue); renderQueue(); toast(t("noNet")); }
-    else { readings[code] = payload; if (!save(K.rd, readings)) { readings[code] = { ...payload, photoUrl: null }; save(K.rd, readings); toast(t("storeFull")); } toast(t("sent", { r: curr })); }
+    const res = await postReading(payload);
+    if (res.retry) { queue.push(payload); save(K.q, queue); renderQueue(); toast(t("noNet")); }
+    else if (res.error) { usedHashes = usedHashes.filter(h => h !== hash); save(K.h, usedHashes); toast(res.error); }
+    else { payload.photoUrl = API.on ? null : payload.photoUrl; readings[code] = { ...payload, ...(res.reading || {}), photoUrl: payload.photoUrl }; if (!save(K.rd, readings)) { readings[code] = { ...payload, photoUrl: null }; save(K.rd, readings); toast(t("storeFull")); } toast(t("sent", { r: curr })); }
   }
   openRecord(active);
 }
-async function postReading(p) {
-  if (!API.base) return true; // demo
-  try { const r = await fetch(API.base + "/api/readings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) }); return r.ok; }
-  catch { return false; }
+async function postReading(p) { // -> {ok,reading} | {retry:true} | {error:"msg"}
+  if (!API.on) return { ok: true };
+  try {
+    const r = await fetch(API.base + "/api/readings", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + authToken }, body: JSON.stringify(p) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return { ok: true, reading: j.reading };
+    if (r.status === 401) authToken = null;
+    if (r.status >= 500 || r.status === 401 || r.status === 429) return { retry: true };
+    return { error: j.message || j.error || "error" };
+  } catch { return { retry: true }; }
 }
 async function syncQueue() {
   if (!navigator.onLine) return toast(t("noNet"));
   const rest = [];
   for (const it of queue) {
-    if (await postReading(it)) readings[it.meterNumber] = { ...it, syncedAt: nowS().toISOString() }; else rest.push(it);
+    const res = await postReading(it);
+    if (res.ok) readings[it.meterNumber] = { ...it, ...(res.reading || {}), photoUrl: null, syncedAt: nowS().toISOString() };
+    else if (res.retry) rest.push(it); else toast(res.error);
   }
   queue = rest; save(K.rd, readings); save(K.q, queue); renderQueue();
   if (active) openRecord(active);
@@ -555,8 +581,9 @@ window.addEventListener("storage", e => { // live link with admin page
   if (e.key === K.rd) { readings = load(K.rd, {}); if (active) { if (locked) openRecord(active); else renderRecord(); } }
 });
 (async function init() {
-  if (API.base) {
-    try { DB = Object.fromEntries((await (await fetch(API.base + "/api/customers")).json()).map(c => [c.meterNumber, c])); save(K.db, DB); } catch { /* use cached */ }
+  try { API.on = (await fetch(API.base + "/api/ping", { cache: "no-store" })).ok; } catch { API.on = false; }
+  if (API.on) {
+    try { DB = Object.fromEntries((await (await fetch(API.base + "/api/customers")).json()).map(c => [c.meterNumber, c])); } catch { /* keep cached */ }
   }
   applyI18n();
 })();
